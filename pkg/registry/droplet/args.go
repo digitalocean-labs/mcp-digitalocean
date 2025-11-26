@@ -148,6 +148,54 @@ func parseTags(raw any) ([]string, error) {
 	return tags, nil
 }
 
+// parseStringArray parses a required, non-empty array-of-strings argument
+// (e.g. the Names argument of droplet-create-multiple).
+func parseStringArray(raw any, key string) ([]string, error) {
+	if raw == nil {
+		return nil, fmt.Errorf("%s is required", key)
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid %s: must be an array of strings", key)
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("%s must be a non-empty array", key)
+	}
+	items := make([]string, 0, len(list))
+	for _, item := range list {
+		s, ok := item.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("invalid %s: items must be non-empty strings", key)
+		}
+		items = append(items, s)
+	}
+	return items, nil
+}
+
+// parseDropletCreateImage parses the mutually exclusive ImageID/ImageSlug
+// pair shared by droplet-create and droplet-create-multiple into a
+// godo.DropletCreateImage.
+func parseDropletCreateImage(args map[string]any) (godo.DropletCreateImage, error) {
+	imageID, hasID, err := optionalPositiveInt(args, "ImageID")
+	if err != nil {
+		return godo.DropletCreateImage{}, err
+	}
+	imageSlug := stringArg(args, "ImageSlug")
+	hasSlug := imageSlug != ""
+
+	if !hasID && !hasSlug {
+		return godo.DropletCreateImage{}, fmt.Errorf("exactly one of ImageID or ImageSlug must be provided")
+	}
+	if hasID && hasSlug {
+		return godo.DropletCreateImage{}, fmt.Errorf("exactly one of ImageID or ImageSlug must be provided, not both")
+	}
+
+	if hasSlug {
+		return godo.DropletCreateImage{Slug: imageSlug}, nil
+	}
+	return godo.DropletCreateImage{ID: imageID}, nil
+}
+
 func parseVolumes(raw any) ([]godo.DropletCreateVolume, error) {
 	if raw == nil {
 		return nil, nil

@@ -149,6 +149,22 @@ var (
 	imageSummariesOut = common.NewOutput[[]imageSummary]("images")
 	sizeSummariesOut  = common.NewOutput[[]sizeSummary]("sizes")
 
+	// dropletsOut carries the full create response for droplet-create-multiple;
+	// it mirrors neighborsOut's shape but keeps the two uses distinct.
+	dropletsOut                = common.NewOutput[[]godo.Droplet]("droplets")
+	snapshotsOut               = common.NewOutput[[]imageSummary]("snapshots")
+	backupsOut                 = common.NewOutput[[]imageSummary]("backups")
+	backupPoliciesOut          = common.NewOutput[[]dropletBackupPolicyEntry]("backup_policies")
+	supportedBackupPoliciesOut = common.NewOutput[[]*godo.SupportedBackupPolicy]("supported_backup_policies")
+	associatedResourcesOut     = common.NewOutput[*godo.DropletAssociatedResources]("associated_resources")
+
 	actionOut  = common.NewOutput[*godo.Action]("action")
 	actionsOut = common.NewOutput[[]godo.Action]("actions")
 )
+
+// dropletBackupPolicyEntry flattens one droplet-ID/policy pair from the
+// map-shaped ListBackupPolicies response into a schema-friendly list item.
+type dropletBackupPolicyEntry struct {
+	DropletID int                       `json:"droplet_id"`
+	Policy    *godo.DropletBackupPolicy `json:"policy"`
+}

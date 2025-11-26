@@ -671,3 +671,345 @@ func TestDropletTool_MissingRequiredArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestDropletTool_createMultipleDroplets(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	testDroplets := []godo.Droplet{{ID: 123, Name: "multi-1"}, {ID: 124, Name: "multi-2"}}
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful create",
+			args: map[string]any{
+				"Names":      []any{"multi-1", "multi-2"},
+				"Size":       "s-1vcpu-1gb",
+				"ImageID":    float64(456),
+				"Region":     "nyc3",
+				"Monitoring": true,
+			},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					CreateMultiple(gomock.Any(), &godo.DropletMultiCreateRequest{
+						Names:      []string{"multi-1", "multi-2"},
+						Region:     "nyc3",
+						Size:       "s-1vcpu-1gb",
+						Image:      godo.DropletCreateImage{ID: 456},
+						Monitoring: true,
+					}).
+					Return(testDroplets, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "Successful create with ImageSlug",
+			args: map[string]any{
+				"Names":     []any{"multi-1"},
+				"Size":      "s-1vcpu-1gb",
+				"ImageSlug": "ubuntu-22-04-x64",
+				"Region":    "nyc3",
+			},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					CreateMultiple(gomock.Any(), gomock.Any()).
+					Return(testDroplets, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "Missing Names",
+			args: map[string]any{
+				"Size":    "s-1vcpu-1gb",
+				"ImageID": float64(456),
+				"Region":  "nyc3",
+			},
+			mockSetup:   nil,
+			expectError: true,
+		},
+		{
+			name: "Neither ImageID nor ImageSlug",
+			args: map[string]any{
+				"Names":  []any{"multi-1"},
+				"Size":   "s-1vcpu-1gb",
+				"Region": "nyc3",
+			},
+			mockSetup:   nil,
+			expectError: true,
+		},
+		{
+			name: "API error",
+			args: map[string]any{
+				"Names":   []any{"multi-1"},
+				"Size":    "s-1vcpu-1gb",
+				"ImageID": float64(456),
+				"Region":  "nyc3",
+			},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					CreateMultiple(gomock.Any(), gomock.Any()).
+					Return(nil, nil, errors.New("api error")).
+					Times(1)
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.createMultipleDroplets(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_deleteDropletsByTag(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful delete",
+			args: map[string]any{"Tag": "prod"},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().DeleteByTag(gomock.Any(), "prod").Return(nil, nil).Times(1)
+			},
+		},
+		{
+			name: "API error",
+			args: map[string]any{"Tag": "fail"},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().DeleteByTag(gomock.Any(), "fail").Return(nil, errors.New("api error")).Times(1)
+			},
+			expectError: true,
+		},
+		{
+			name:        "Missing Tag",
+			args:        map[string]any{},
+			mockSetup:   nil,
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.deleteDropletsByTag(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_listDropletsWithGPUs(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful list",
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					ListWithGPUs(gomock.Any(), gomock.Any()).
+					Return([]godo.Droplet{{ID: 123, Name: "gpu-1", SizeSlug: "gpu-h100x1-80gb"}}, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "API error",
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().ListWithGPUs(gomock.Any(), gomock.Any()).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.listDropletsWithGPUs(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{}}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_listDropletsByName(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful list",
+			args: map[string]any{"Name": "web-1"},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					ListByName(gomock.Any(), "web-1", gomock.Any()).
+					Return([]godo.Droplet{{ID: 123, Name: "web-1"}}, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name:        "Missing Name",
+			args:        map[string]any{},
+			mockSetup:   nil,
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.listDropletsByName(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_listDropletsByTag(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful list",
+			args: map[string]any{"Tag": "prod"},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					ListByTag(gomock.Any(), "prod", gomock.Any()).
+					Return([]godo.Droplet{{ID: 123, Name: "web-1", Tags: []string{"prod"}}}, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "API error",
+			args: map[string]any{"Tag": "fail"},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().ListByTag(gomock.Any(), "fail", gomock.Any()).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			expectError: true,
+		},
+		{
+			name:        "Missing Tag",
+			args:        map[string]any{},
+			mockSetup:   nil,
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.listDropletsByTag(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_getDropletNeighbors(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful list",
+			args: map[string]any{"ID": float64(123)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					Neighbors(gomock.Any(), 123).
+					Return([]godo.Droplet{{ID: 456, Name: "neighbor-1"}}, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "API error",
+			args: map[string]any{"ID": float64(456)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().Neighbors(gomock.Any(), 456).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			expectError: true,
+		},
+		{
+			name:        "Missing ID",
+			args:        map[string]any{},
+			mockSetup:   nil,
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.getDropletNeighbors(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}

@@ -29,13 +29,27 @@ var expectedAnnotations = map[string]struct {
 }{
 	// droplet_tools.go
 	"droplet-create":             {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
+	"droplet-create-multiple":    {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
 	"droplet-delete":             {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
+	"droplet-delete-by-tag":      {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 	"droplet-enable-private-net": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"droplet-kernels":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-get":                {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-backup-policy":      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-action":             {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-list":               {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-gpus":          {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-by-name":       {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-by-tag":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-neighbors":          {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+
+	// droplet_resource_tools.go
+	"droplet-snapshots":                      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-backups":                        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-actions-list":                   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-backup-policies":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-supported-backup-policies": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-list-associated-resources":      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 
 	// droplet_actions_tools.go
 	"reboot-droplet":                  {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},

@@ -57,6 +57,89 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   **Arguments:**  
   - `ID` (number, required): Droplet ID
 
+- **droplet-neighbors**  
+  List a Droplet's neighbors (droplets on the same physical host).  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
+- **droplet-create-multiple**  
+  Create multiple Droplets with a shared configuration. Exactly one of `ImageID` or `ImageSlug` must be provided.  
+  **Arguments:**  
+  - `Names` (array of strings, required): Names for the droplets  
+  - `Size` (string, required): Slug of the Droplet size (e.g., `s-1vcpu-1gb`)  
+  - `ImageID` (number, optional): Numeric ID of the image to use. Mutually exclusive with `ImageSlug`.  
+  - `ImageSlug` (string, optional): Slug of the image to use. Mutually exclusive with `ImageID`.  
+  - `Region` (string, required): Slug of the region (e.g., `nyc3`)  
+  - `Backup` (boolean, optional, default: false): Enable backups  
+  - `IPv6` (boolean, optional, default: false): Enable IPv6 networking  
+  - `PrivateNetworking` (boolean, optional, default: false): Enable legacy private networking (deprecated; prefer `VPCUUID`)  
+  - `Monitoring` (boolean, optional, default: false): Enable monitoring  
+  - `UserData` (string, optional): Cloud-init user data script or configuration  
+  - `SSHKeys` (array of strings, optional): SSH key IDs or fingerprints to add to the droplets  
+  - `Tags` (array of strings, optional): Tag names to apply to the droplets  
+  - `VPCUUID` (string, optional): UUID of the VPC to create the droplets in
+
+- **droplet-delete-by-tag**  
+  Delete every Droplet matching a tag.  
+  **Arguments:**  
+  - `Tag` (string, required): Tag of the droplets to delete
+
+- **droplet-list-gpus**  
+  List all droplets with GPUs. Supports pagination.  
+  **Arguments:**  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-by-name**  
+  List droplets filtered by exact name. Supports pagination.  
+  **Arguments:**  
+  - `Name` (string, required): Exact name to filter by  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-by-tag**  
+  List droplets filtered by tag. Supports pagination.  
+  **Arguments:**  
+  - `Tag` (string, required): Tag name to filter by  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-snapshots**  
+  List snapshots taken of a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-backups**  
+  List backups of a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-actions-list**  
+  List all actions that have been executed on a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-backup-policies**  
+  List the backup policy currently applied to each Droplet. Supports pagination.  
+  **Arguments:**  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-supported-backup-policies**  
+  List the backup policies available to the account.  
+  **Arguments:** none
+
+- **droplet-list-associated-resources**  
+  List the billable resources that would be destroyed if the Droplet is deleted.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
 ---
 
 ### Droplet Actions Tools
