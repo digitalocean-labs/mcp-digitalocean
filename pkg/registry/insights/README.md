@@ -217,7 +217,7 @@ A dashboard is a [Perses](https://perses.dev) document. The API owns its shape; 
       `{ "CheckID":"4de7ac8b-495b-4884-9a69-1050c6793ci8" "AlertID": "4de7ac8b-495b-4884-9a69-1050c6793cd6" }`
 
 - List uptimechecks alerts (page 2, 50 per page):
-    - Tool: `uptimechecks-alert-list`
+    - Tool: `uptimecheck-alert-list`
     - Arguments: `{ "CheckID": "4de7ac8b-495b-4884-9a69-1050c6793cd6", "Page": 2, "PerPage": 50 }`
 
 - Get details for Alert Policy with UUID 2dacd69e-44f3-409d-ab58-70df9cf64b92:

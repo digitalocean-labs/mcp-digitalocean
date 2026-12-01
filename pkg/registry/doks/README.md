@@ -60,6 +60,10 @@ This directory provides tools for managing DigitalOcean Kubernetes clusters and 
   **Arguments:**
     - `ClusterID` (string, required): Cluster ID
 
+- **doks-list-options**  
+  List the Kubernetes versions, regions, and node sizes available for clusters.  
+  **Arguments:** _none_
+
 ---
 
 ### Node Pool Tools

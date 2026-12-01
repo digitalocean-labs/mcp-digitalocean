@@ -45,6 +45,21 @@ List custom models with optional status filter and pagination.
 }
 ```
 
+### `genai-custom-models-get`
+Get the full catalog card for a custom model, including its status, architecture, source, size, license, tags, active deployments, and cost estimate.
+
+**Arguments:**
+- `uuid` (string, required): UUID of the custom model
+
+### `genai-models-unified-search`
+List or search both Model Catalog models and custom models. Returns one Markdown table for each. An empty query lists every model.
+
+**Arguments:**
+- `query` (string, optional): Partial model name or search string
+- `status` (string, optional): Filter custom models by status (`STATUS_IMPORTING`, `STATUS_READY`, `STATUS_FAILED`, `STATUS_DELETED`)
+- `page` (number, optional): Page number (default: 1)
+- `per_page` (number, optional): Results per page (default: 20)
+
 ### `genai-custom-models-import`
 Import a custom model from an external source (e.g. HuggingFace). Starts an async import job.
 

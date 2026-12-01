@@ -36,6 +36,36 @@ This directory contains tools for managing DigitalOcean Spaces object storage an
     - `AccessKey` (string, required): Access Key of the Spaces key to update
     - `Name` (string, required): New name for the Spaces key
 
+### Spaces CDN
+
+- **spaces-cdn-create**  
+  Create a CDN endpoint for a Spaces bucket.  
+  **Arguments:**
+    - `Origin` (string, required): Origin URL for the CDN
+    - `TTL` (number, required): Time-to-live for the CDN cache
+
+- **spaces-cdn-delete**  
+  Delete a CDN endpoint.  
+  **Arguments:**
+    - `ID` (string, required): ID of the CDN to delete
+
+- **spaces-cdn-flush-cache**  
+  Flush files from a CDN endpoint's cache.  
+  **Arguments:**
+    - `ID` (string, required): ID of the CDN
+    - `Files` (array of strings, required): File names to flush from the cache (max 50 per request)
+
+- **spaces-cdn-get**  
+  Get information about a CDN endpoint.  
+  **Arguments:**
+    - `ID` (string, required): ID of the CDN
+
+- **spaces-cdn-list**  
+  List CDN endpoints with pagination.  
+  **Arguments:**
+    - `Page` (number, default: 1): Page number
+    - `PerPage` (number, default: 20): Items per page
+
 ---
 
 ## Example Usage
