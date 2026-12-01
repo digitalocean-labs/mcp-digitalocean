@@ -8,16 +8,16 @@ Pagination and filtering are supported where applicable.
 
 Uses `client.Insights` (`/v2/insights/...`).
 
-- **insights-alert-rule-*** — get/list/create/update/delete (`NotificationChannels` required on create)
-- **insights-notification-channel-*** — get/list/create/update/delete
-- **insights-alert-instance-*** — get/list
+- `insights-alert-rule-*`: get/list/create/update/delete (`NotificationChannels` required on create). See [Insights Alert Rules](#insights-alert-rules).
+- `insights-notification-channel-*`: get/list/create/update/delete. See [Insights Notification Channels](#insights-notification-channels).
+- `insights-alert-instance-*`: get/list. See [Insights Alert Instances](#insights-alert-instances).
 - **insights-query**, **insights-query-range**, **insights-query-series**, **insights-query-labels**, **insights-query-label-values**
 - **insights-logs-search** — search logs in a region (`From`/`To` required, max 7 days)
 - **insights-spans-search** — search spans in a region (`From`/`To` required, max 7 days)
 - **insights-traces-search** — search traces in a region (`From`/`To` required, max 7 days)
 - **insights-trace-get** — get one trace and its spans (`Region` + `TraceID`)
 - **insights-resource-get**, **insights-resource-list**, **insights-resource-update-signals** — per-resource metrics/logs/traces enablement
-- **insights-dashboard-*** — get/list/create/update/delete, plus **insights-dashboard-get-schema** (see below)
+- `insights-dashboard-*`: get/list/create/update/delete, plus **insights-dashboard-get-schema** (see below)
 
 ### Dashboards
 
@@ -33,6 +33,119 @@ A dashboard is a [Perses](https://perses.dev) document. The API owns its shape; 
 `alert-policy-*` still call Monitoring. Tool descriptions and a second result text block say DEPRECATED and point at `insights-alert-rule-*`. Uptime tools are unchanged (no v2 MCP yet).
 
 ## Supported Tools
+
+### Insights Alert Rules
+
+- **insights-alert-rule-get**
+    - Get an Insights v2 alert rule.
+    - Arguments:
+        - `ID` (string, required): Alert rule ID.
+
+- **insights-alert-rule-list**
+    - List Insights v2 alert rules.
+    - Arguments:
+        - `Page` (number, default: 1): Page number.
+        - `PerPage` (number, default: 20): Items per page.
+        - `ResourceURN` (string): Filter by resource URN.
+
+- **insights-alert-rule-create**
+    - Create an Insights v2 alert rule.
+    - Arguments:
+        - `Name` (string, required): Alert rule name.
+        - `Metric` (string, required): Dotted OpenTelemetry metric, for example `do.droplets.cpu_utilization`.
+        - `Operator` (string, required): Threshold operator. One of `THRESHOLD_OPERATOR_EQUAL`, `THRESHOLD_OPERATOR_LESS_THAN`, `THRESHOLD_OPERATOR_LESS_THAN_OR_EQUAL`, `THRESHOLD_OPERATOR_GREATER_THAN`, `THRESHOLD_OPERATOR_GREATER_THAN_OR_EQUAL`, or `THRESHOLD_OPERATOR_NOT_EQUAL`.
+        - `Warning` (number): Warning threshold.
+        - `Critical` (number): Critical threshold.
+        - `Window` (string): Evaluation window. One of `EVALUATION_WINDOW_1M`, `EVALUATION_WINDOW_5M`, `EVALUATION_WINDOW_10M`, `EVALUATION_WINDOW_15M`, `EVALUATION_WINDOW_30M`, or `EVALUATION_WINDOW_1H`.
+        - `Status` (string): `ALERT_RULE_STATUS_ACTIVE` or `ALERT_RULE_STATUS_PAUSED`.
+        - `ResourceURNs` (array of strings): Resource URNs to evaluate, for example `do:droplet:12345`.
+        - `Tags` (array of strings): Resource tags.
+        - `Filters` (array of objects): Label filters. Each object has `Field` (string), `Value` (string), and `Operator` (string, a `FILTER_OPERATOR_*` value).
+        - `ReAlertDuration` (string): One of `RE_ALERT_DURATION_30M`, `RE_ALERT_DURATION_1H`, `RE_ALERT_DURATION_4H`, or `RE_ALERT_DURATION_NEVER`.
+        - `NotificationChannels` (array of objects, required on create): Channel bindings. Each object has `NotificationChannelID` (string) and `NotifyOn` (array of strings: `SEVERITY_WARNING`, `SEVERITY_CRITICAL`, or both).
+
+- **insights-alert-rule-update**
+    - Update an Insights v2 alert rule.
+    - Arguments:
+        - `ID` (string, required): Alert rule ID.
+        - `Name` (string, required): Alert rule name.
+        - `Metric` (string, required): Dotted OpenTelemetry metric, for example `do.droplets.cpu_utilization`.
+        - `Operator` (string, required): Threshold operator. One of `THRESHOLD_OPERATOR_EQUAL`, `THRESHOLD_OPERATOR_LESS_THAN`, `THRESHOLD_OPERATOR_LESS_THAN_OR_EQUAL`, `THRESHOLD_OPERATOR_GREATER_THAN`, `THRESHOLD_OPERATOR_GREATER_THAN_OR_EQUAL`, or `THRESHOLD_OPERATOR_NOT_EQUAL`.
+        - `Warning` (number): Warning threshold.
+        - `Critical` (number): Critical threshold.
+        - `Window` (string): Evaluation window. One of `EVALUATION_WINDOW_1M`, `EVALUATION_WINDOW_5M`, `EVALUATION_WINDOW_10M`, `EVALUATION_WINDOW_15M`, `EVALUATION_WINDOW_30M`, or `EVALUATION_WINDOW_1H`.
+        - `Status` (string): `ALERT_RULE_STATUS_ACTIVE` or `ALERT_RULE_STATUS_PAUSED`.
+        - `ResourceURNs` (array of strings): Resource URNs to evaluate, for example `do:droplet:12345`.
+        - `Tags` (array of strings): Resource tags.
+        - `Filters` (array of objects): Label filters. Each object has `Field` (string), `Value` (string), and `Operator` (string, a `FILTER_OPERATOR_*` value).
+        - `ReAlertDuration` (string): One of `RE_ALERT_DURATION_30M`, `RE_ALERT_DURATION_1H`, `RE_ALERT_DURATION_4H`, or `RE_ALERT_DURATION_NEVER`.
+        - `NotificationChannels` (array of objects): Channel bindings. Each object has `NotificationChannelID` (string) and `NotifyOn` (array of strings: `SEVERITY_WARNING`, `SEVERITY_CRITICAL`, or both).
+
+- **insights-alert-rule-delete**
+    - Delete an Insights v2 alert rule.
+    - Arguments:
+        - `ID` (string, required): Alert rule ID.
+
+### Insights Notification Channels
+
+- **insights-notification-channel-get**
+    - Get an Insights v2 notification channel. Secrets are masked.
+    - Arguments:
+        - `ID` (string, required): Notification channel ID.
+
+- **insights-notification-channel-list**
+    - List Insights v2 notification channels.
+    - Arguments:
+        - `Page` (number, default: 1): Page number.
+        - `PerPage` (number, default: 20): Items per page.
+
+- **insights-notification-channel-create**
+    - Create an Insights v2 notification channel. Set exactly one of `EmailTo`, `SlackChannel`, or `WebhookURL`.
+    - Arguments:
+        - `Name` (string, required): Channel name.
+        - `EmailTo` (string): Verified team member email addresses, separated by commas, spaces, or semicolons.
+        - `SlackChannel` (string): Slack channel, for example `#alerts`.
+        - `SlackWebhookURL` (string): Slack webhook URL. Write-only.
+        - `WebhookURL` (string): HTTPS webhook URL.
+        - `WebhookUsername` (string): Webhook basic auth username.
+        - `WebhookPassword` (string): Webhook basic auth password. Write-only.
+        - `WebhookBearerToken` (string): Webhook bearer token. Write-only. Don't set it together with basic auth.
+        - `WebhookSignatureSecret` (string): HMAC signing secret. Write-only.
+
+- **insights-notification-channel-update**
+    - Update an Insights v2 notification channel. Leave `SlackWebhookURL` empty to keep the current secret.
+    - Arguments:
+        - `ID` (string, required): Notification channel ID.
+        - `Name` (string, required): Channel name.
+        - `EmailTo` (string): Verified team member email addresses, separated by commas, spaces, or semicolons.
+        - `SlackChannel` (string): Slack channel, for example `#alerts`.
+        - `SlackWebhookURL` (string): Slack webhook URL. Write-only.
+        - `WebhookURL` (string): HTTPS webhook URL.
+        - `WebhookUsername` (string): Webhook basic auth username.
+        - `WebhookPassword` (string): Webhook basic auth password. Write-only.
+        - `WebhookBearerToken` (string): Webhook bearer token. Write-only. Don't set it together with basic auth.
+        - `WebhookSignatureSecret` (string): HMAC signing secret. Write-only.
+
+- **insights-notification-channel-delete**
+    - Delete an Insights v2 notification channel. Returns `409` if alert rules still reference it.
+    - Arguments:
+        - `ID` (string, required): Notification channel ID.
+
+### Insights Alert Instances
+
+- **insights-alert-instance-get**
+    - Get a firing Insights v2 alert instance.
+    - Arguments:
+        - `ID` (string, required): Alert instance ID.
+
+- **insights-alert-instance-list**
+    - List Insights v2 alert instances, newest trigger first.
+    - Arguments:
+        - `Page` (number, default: 1): Page number.
+        - `PerPage` (number, default: 20): Items per page.
+        - `RuleID` (string): Filter by alert rule ID.
+        - `ResourceURN` (string): Filter by resource URN.
+        - `Status` (string): `active` or `resolved`.
 
 ### UptimeCheck
 

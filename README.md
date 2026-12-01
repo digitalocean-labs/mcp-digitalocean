@@ -665,7 +665,7 @@ To see what tools are available from the MCP server:
 
 1. Open the Command Palette (`⌘+Shift+P` on Mac or `Ctrl+Shift+P` on Windows/Linux)
 2. Select "Agent" mode in the chatbox
-3. Click "Configure tools" on the right, and check for DigitalOcean related tools under `MCP Server: mcpDigitalocean`. You should be able to list available tools like `app-create`, `app-list`, `app-delete`, etc.
+3. Click "Configure tools" on the right, and check for DigitalOcean related tools under `MCP Server: mcpDigitalocean`. You should be able to list available tools like `apps-create-app-from-spec`, `apps-list`, `apps-delete`, etc.
 
 ##### Debugging
 
