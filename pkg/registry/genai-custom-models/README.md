@@ -56,9 +56,6 @@ List or search both Model Catalog models and custom models. Returns one Markdown
 
 **Arguments:**
 - `query` (string, optional): Partial model name or search string
-- `status` (string, optional): Filter custom models by status (`STATUS_IMPORTING`, `STATUS_READY`, `STATUS_FAILED`, `STATUS_DELETED`)
-- `page` (number, optional): Page number (default: 1)
-- `per_page` (number, optional): Results per page (default: 20)
 
 ### `genai-custom-models-import`
 Import a custom model from an external source (e.g. HuggingFace). Starts an async import job.
