@@ -37,6 +37,16 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `Page` (number, default: 1): Page number  
   - `PerPage` (number, default: 50): Items per page
 
+- **droplet-backup-policy**  
+  Get a Droplet's backup policy.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
+- **droplet-kernels**  
+  List the kernels available for a Droplet.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
 ---
 
 ### Droplet Actions Tools
@@ -47,7 +57,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `DropletID` (number, required): Droplet ID  
   - `ActionID` (number, required): Action ID
 
-- **droplet-reboot**  
+- **reboot-droplet**  
   Reboot a Droplet.  
   **Arguments:**  
   - `ID` (number, required): Droplet ID
@@ -72,7 +82,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
     - `ID`: `12345`
 
 - **Reboot a Droplet:**  
-  Tool: `droplet-reboot`  
+  Tool: `reboot-droplet`  
   Arguments:  
     - `ID`: `12345`
 
@@ -94,7 +104,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `KernelID` (number, required): Kernel ID
 
 - **enable-ipv6-droplet**
-- **enable-private-net-droplet**
+- **droplet-enable-private-net**
 - **enable-backups-droplet**
 - **disable-backups-droplet**  
   Enable/disable features on a Droplet.  

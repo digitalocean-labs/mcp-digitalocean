@@ -164,7 +164,7 @@ This directory contains tools and resources for managing DigitalOcean networking
 
 ### Load Balancers
 
-- **load-balancer-create**
+- **lb-create**
   Create a load balancer.
   - `Name` (string, required): Name of the load balancer.
   - `Region` (string, required for regional load balancer types): Region slug (e.g., nyc3)
@@ -184,34 +184,34 @@ This directory contains tools and resources for managing DigitalOcean networking
   - `TargetLoadBalancerIDs` (array of strings, optional): IDs of the target regional load balancers for a global load balancer
   - `GLBSettings` (object, required for GLOBAL load balancer type): Forwarding configurations for a Global load balancer.
 
-- **load-balancer-delete**
+- **lb-delete**
   Delete a load balancer by ID.
   - `LoadBalancerID` (string, required): ID of the load balancer.
 
-- **load-balancer-delete-cache**
+- **lb-delete-cache**
   Delete the CDN cache of a global load balancer by ID.
   - `LoadBalancerID` (string, required): ID of the load balancer.
 
-- **load-balancer-get**
+- **lb-get**
   Get a load balancer by ID.
   - `LoadBalancerID` (string, required): ID of the load balancer.
 
-- **load-balancer-list**  
+- **lb-list**  
   List load balancers with pagination.  
   - `Page` (number, default: 1): Page number  
   - `PerPage` (number, default: 20): Items per page
 
-- **load-balancer-add-droplets**
+- **lb-add-droplets**
   Add droplets to a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer
   - `DropletIDs` (array of numbers, required): Droplet IDs to assign to the load balancer
 
-- **load-balancer-remove-droplets**
+- **lb-remove-droplets**
   Remove droplets from a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer
   - `DropletIDs` (array of numbers, required): Droplet IDs to remove
 
-- **load-balancer-update**
+- **lb-update**
   Update a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer.
   - - `Name` (string, required): Name of the load balancer.
@@ -233,7 +233,7 @@ This directory contains tools and resources for managing DigitalOcean networking
   - `GLBSettings` (object, required for GLOBAL load balancer type): Forwarding configurations for a Global load balancer.
 
 
-- **load-balancer-add-forwarding-rules**
+- **lb-add-fwd-rules**
   Add forwarding rules to a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer
   - `ForwardingRules` (array of objects, required): Forwarding rules to add
@@ -243,7 +243,7 @@ This directory contains tools and resources for managing DigitalOcean networking
     - `TargetPort` (number, required): The port on the backend Droplets to which the load balancer will send traffic.
     - `TlsPassthrough` (bool, optional): A boolean value indicating whether SSL encrypted traffic will be passed through to the backend Droplets.
 
-- **load-balancer-remove-forwarding-rules**
+- **lb-remove-fwd-rules**
   Remove forwarding rules from a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer
   - `ForwardingRules` (array of objects, required): Forwarding rules to add
