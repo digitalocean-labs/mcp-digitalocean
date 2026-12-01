@@ -763,14 +763,14 @@ Each service provides a detailed README describing all available tools, resource
 
 - Search Catalog models by name: `inference-model-catalog-search`
 - Open full metadata for one catalog model: `inference-model-catalog-get-card`
-- Deploy an app from a GitHub repo: `create-app-from-spec`
-- Resize a droplet: `droplet-resize`
+- Deploy an app from a GitHub repo: `apps-create-app-from-spec`
+- Resize a droplet: `resize-droplet`
 - Run a command in a MicroVM: `microvm-exec`
 - Write a file into a MicroVM: `microvm-file-write`
 - Add a new SSH key: `key-create`
 - Create a new domain: `domain-create`
-- Enable backups on a droplet: `droplet-enable-backups`
-- Flush a CDN cache: `cdn-flush-cache`
+- Enable backups on a droplet: `enable-backups-droplet`
+- Flush a CDN cache: `spaces-cdn-flush-cache`
 - Create a VPC peering connection: `vpc-peering-create`
 - Delete a VPC peering connection: `vpc-peering-delete`
 - Search DigitalOcean documentation: `docs-search`
