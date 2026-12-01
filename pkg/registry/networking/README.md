@@ -168,7 +168,7 @@ This directory contains tools and resources for managing DigitalOcean networking
   Create a load balancer.
   - `Name` (string, required): Name of the load balancer.
   - `Region` (string, required for regional load balancer types): Region slug (e.g., nyc3)
-  - `DropletIDs` (array of strings, optional): IDs of the Droplets assigned to the load balancer
+  - `DropletIDs` (array of numbers, optional): IDs of the Droplets assigned to the load balancer
   - `Tag` (string, optional): Droplet tag corresponding to Droplets assigned to the load balancer
   - `ForwardingRules` (array of objects, required for regional load balancer types): Forwarding rules to add
     - `EntryProtocol` (string, required): The protocol used for traffic to the load balancer. The possible values are: http, https, http2, http3, tcp, or udp.
@@ -214,9 +214,9 @@ This directory contains tools and resources for managing DigitalOcean networking
 - **lb-update**
   Update a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer.
-  - - `Name` (string, required): Name of the load balancer.
+  - `Name` (string, required): Name of the load balancer.
   - `Region` (string, required for regional load balancer types): Region slug (e.g., nyc3)
-  - `DropletIDs` (array of strings, optional): IDs of the Droplets assigned to the load balancer
+  - `DropletIDs` (array of numbers, optional): IDs of the Droplets assigned to the load balancer
   - `Tag` (string, optional): Droplet tag corresponding to Droplets assigned to the load balancer
   - `ForwardingRules` (array of objects, optional): Forwarding rules to add
     - `EntryProtocol` (string, required): The protocol used for traffic to the load balancer. The possible values are: http, https, http2, http3, tcp, or udp.
@@ -246,7 +246,7 @@ This directory contains tools and resources for managing DigitalOcean networking
 - **lb-remove-fwd-rules**
   Remove forwarding rules from a load balancer.
   - `LoadBalancerID` (string, required): ID of the load balancer
-  - `ForwardingRules` (array of objects, required): Forwarding rules to add
+  - `ForwardingRules` (array of objects, required): Forwarding rules to remove
     - `EntryProtocol` (string, required): The protocol used for traffic to the load balancer. The possible values are: http, https, http2, http3, tcp, or udp.
     - `EntryPort` (number, required): The port on which the load balancer instance will listen. (e.g., 80, 443)
     - `TargetProtocol` (string, required): The protocol used for traffic from the load balancer to the backend Droplets. The possible values are: http, https, http2, tcp, or udp

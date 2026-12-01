@@ -6,6 +6,8 @@ This package provides MCP tools for managing custom (bring-your-own) models on D
 
 The custom models tools enable users to:
 - List custom models with status filtering and pagination
+- Get the full details of a single custom model
+- List or search Model Catalog models and custom models together
 - Import models from HuggingFace or other sources
 - Update model metadata (name, description, tags, and — for Spaces-imported models — input/output modalities, parameter count, license)
 - Delete custom models
