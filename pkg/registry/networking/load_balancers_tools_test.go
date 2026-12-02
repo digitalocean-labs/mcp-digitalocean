@@ -12,6 +12,49 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func TestLoadBalancersTool_ForwardingRulesSchema(t *testing.T) {
+	requiredFields := []any{"EntryProtocol", "EntryPort", "TargetProtocol", "TargetPort"}
+
+	byName := make(map[string]map[string]any)
+	for _, st := range setupLoadBalancersToolWithMock(nil).Tools() {
+		raw, err := json.Marshal(st.Tool.InputSchema)
+		require.NoError(t, err)
+		var schema map[string]any
+		require.NoError(t, json.Unmarshal(raw, &schema))
+		props, _ := schema["properties"].(map[string]any)
+		if rules, ok := props["ForwardingRules"].(map[string]any); ok {
+			byName[st.Tool.Name] = rules
+		}
+	}
+
+	for _, name := range []string{"lb-create", "lb-update", "lb-add-fwd-rules", "lb-remove-fwd-rules"} {
+		rules, ok := byName[name]
+		require.True(t, ok, "tool %s missing ForwardingRules", name)
+		require.Equal(t, "array", rules["type"], name)
+		items, ok := rules["items"].(map[string]any)
+		require.True(t, ok, "tool %s ForwardingRules missing items", name)
+		require.Equal(t, "object", items["type"], name)
+		require.ElementsMatch(t, requiredFields, items["required"], name)
+		itemProps, ok := items["properties"].(map[string]any)
+		require.True(t, ok, "tool %s ForwardingRules items missing properties", name)
+		require.Len(t, itemProps, 6, name)
+	}
+
+	// The schema's required fields are exactly what parseForwardingRules enforces.
+	rule := func() map[string]any {
+		return map[string]any{"EntryProtocol": "http", "EntryPort": float64(80), "TargetProtocol": "http", "TargetPort": float64(8080)}
+	}
+	parsed, errResult := parseForwardingRules([]any{rule()})
+	require.Nil(t, errResult)
+	require.Equal(t, []godo.ForwardingRule{{EntryProtocol: "http", EntryPort: 80, TargetProtocol: "http", TargetPort: 8080}}, parsed)
+	for _, field := range requiredFields {
+		r := rule()
+		delete(r, field.(string))
+		_, errResult := parseForwardingRules([]any{r})
+		require.NotNil(t, errResult, "missing %s should be rejected", field)
+	}
+}
+
 func setupLoadBalancersToolWithMock(loadBalancers *MockLoadBalancersService) *LoadBalancersTool {
 	client := func(ctx context.Context) (*godo.Client, error) {
 		return &godo.Client{LoadBalancers: loadBalancers}, nil

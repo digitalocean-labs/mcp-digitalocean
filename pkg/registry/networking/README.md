@@ -176,6 +176,7 @@ This directory contains tools and resources for managing DigitalOcean networking
     - `TargetProtocol` (string, required): The protocol used for traffic from the load balancer to the backend Droplets. The possible values are: http, https, http2, tcp, or udp
     - `TargetPort` (number, required): The port on the backend Droplets to which the load balancer will send traffic.
     - `TlsPassthrough` (bool, optional): A boolean value indicating whether SSL encrypted traffic will be passed through to the backend Droplets.
+    - `CertificateID` (string, optional): ID of the TLS certificate used for SSL termination.
   - `Type` (string, optional): Type of the load balancer (REGIONAL, REGIONAL_NETWORK, GLOBAL). Default is REGIONAL.
   - `Network` (string, optional): Network type of the load balancer (EXTERNAL, INTERNAL). Default is EXTERNAL.
   - `SizeUnit` (number, optional): Size of the load balancer in units appropriate to its type.
@@ -224,6 +225,7 @@ This directory contains tools and resources for managing DigitalOcean networking
     - `TargetProtocol` (string, required): The protocol used for traffic from the load balancer to the backend Droplets. The possible values are: http, https, http2, tcp, or udp
     - `TargetPort` (number, required): The port on the backend Droplets to which the load balancer will send traffic.
     - `TlsPassthrough` (bool, optional): A boolean value indicating whether SSL encrypted traffic will be passed through to the backend Droplets.
+    - `CertificateID` (string, optional): ID of the TLS certificate used for SSL termination.
   - `Type` (string, optional): Type of the load balancer (REGIONAL, REGIONAL_NETWORK, GLOBAL). Default is REGIONAL.
   - `Network` (string, optional): Network type of the load balancer (EXTERNAL, INTERNAL). Default is EXTERNAL.
   - `SizeUnit` (number, optional): Size of the load balancer in units appropriate to its type.
@@ -242,6 +244,7 @@ This directory contains tools and resources for managing DigitalOcean networking
     - `TargetProtocol` (string, required): The protocol used for traffic from the load balancer to the backend Droplets. The possible values are: http, https, http2, tcp, or udp
     - `TargetPort` (number, required): The port on the backend Droplets to which the load balancer will send traffic.
     - `TlsPassthrough` (bool, optional): A boolean value indicating whether SSL encrypted traffic will be passed through to the backend Droplets.
+    - `CertificateID` (string, optional): ID of the TLS certificate used for SSL termination.
 
 - **load-balancer-remove-forwarding-rules**
   Remove forwarding rules from a load balancer.
@@ -252,6 +255,7 @@ This directory contains tools and resources for managing DigitalOcean networking
     - `TargetProtocol` (string, required): The protocol used for traffic from the load balancer to the backend Droplets. The possible values are: http, https, http2, tcp, or udp
     - `TargetPort` (number, required): The port on the backend Droplets to which the load balancer will send traffic.
     - `TlsPassthrough` (bool, optional): A boolean value indicating whether SSL encrypted traffic will be passed through to the backend Droplets.
+    - `CertificateID` (string, optional): ID of the TLS certificate used for SSL termination.
 
 ---
 
