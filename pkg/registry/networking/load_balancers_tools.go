@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"mcp-digitalocean/pkg/registry/common"
+
 	"github.com/digitalocean/godo"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"mcp-digitalocean/pkg/registry/common"
 )
 
 // LoadBalancersTool provides load balancer management tools
@@ -20,6 +21,39 @@ func NewLoadBalancersTool(client func(ctx context.Context) (*godo.Client, error)
 	return &LoadBalancersTool{
 		client: client,
 	}
+}
+
+// forwardingRuleItems is the items schema for ForwardingRules arguments. Its
+// required fields must match what parseForwardingRules enforces.
+var forwardingRuleItems = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"EntryProtocol": map[string]any{
+			"type":        "string",
+			"description": "Protocol for traffic to the load balancer: http, https, http2, http3, tcp, or udp",
+		},
+		"EntryPort": map[string]any{
+			"type":        "number",
+			"description": "Port the load balancer listens on (e.g., 80, 443)",
+		},
+		"TargetProtocol": map[string]any{
+			"type":        "string",
+			"description": "Protocol for traffic from the load balancer to the backend Droplets: http, https, http2, tcp, or udp",
+		},
+		"TargetPort": map[string]any{
+			"type":        "number",
+			"description": "Port on the backend Droplets that receives the traffic",
+		},
+		"TlsPassthrough": map[string]any{
+			"type":        "boolean",
+			"description": "Pass SSL encrypted traffic through to the backend Droplets (default false)",
+		},
+		"CertificateID": map[string]any{
+			"type":        "string",
+			"description": "ID of the TLS certificate used for SSL termination",
+		},
+	},
+	"required": []string{"EntryProtocol", "EntryPort", "TargetProtocol", "TargetPort"},
 }
 
 func parseForwardingRules(rules []any) ([]godo.ForwardingRule, *mcp.CallToolResult) {
@@ -529,7 +563,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 				mcp.WithString("Region", mcp.Description("Region slug (e.g., nyc3)")),
 				mcp.WithArray("DropletIDs", mcp.Description("IDs of the Droplets assigned to the load balancer"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithString("Tag", mcp.Description("Droplet tag corresponding to Droplets assigned to the load balancer")),
-				mcp.WithArray("ForwardingRules", mcp.Description("Forwarding rules for a load balancer"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithArray("ForwardingRules", mcp.Description("Forwarding rules for a load balancer"), mcp.Items(forwardingRuleItems)),
 				mcp.WithString("Type", mcp.Description("Type of the load balancer (REGIONAL, REGIONAL_NETWORK, GLOBAL)")),
 				mcp.WithString("Network", mcp.Description("Network type of the load balancer (EXTERNAL, INTERNAL)")),
 				mcp.WithNumber("SizeUnit", mcp.DefaultNumber(2), mcp.Description("Size of the load balancer in units appropriate to its type")),
@@ -610,7 +644,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 				mcp.WithString("Region", mcp.Description("Region slug (e.g., nyc3)")),
 				mcp.WithArray("DropletIDs", mcp.Description("IDs of the Droplets assigned to the load balancer"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithString("Tag", mcp.Description("Droplet tag corresponding to Droplets assigned to the load balancer")),
-				mcp.WithArray("ForwardingRules", mcp.Description("Forwarding rules for a load balancer"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithArray("ForwardingRules", mcp.Description("Forwarding rules for a load balancer"), mcp.Items(forwardingRuleItems)),
 				mcp.WithString("Type", mcp.Required(), mcp.Description("Type of the load balancer (REGIONAL, REGIONAL_NETWORK, GLOBAL)")),
 				mcp.WithString("Network", mcp.Description("Network type of the load balancer (EXTERNAL, INTERNAL)")),
 				mcp.WithNumber("SizeUnit", mcp.DefaultNumber(2), mcp.Description("Size of the load balancer in units appropriate to its type")),
@@ -627,7 +661,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Add Forwarding Rules to a Load Balancer"),
 				mcp.WithString("LoadBalancerID", mcp.Required(), mcp.Description("ID of the load balancer")),
-				mcp.WithArray("ForwardingRules", mcp.Required(), mcp.Description("Forwarding rules to add"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithArray("ForwardingRules", mcp.Required(), mcp.Description("Forwarding rules to add"), mcp.Items(forwardingRuleItems)),
 			),
 		},
 		{
@@ -637,7 +671,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Remove Forwarding Rules from a Load Balancer"),
 				mcp.WithString("LoadBalancerID", mcp.Required(), mcp.Description("ID of the load balancer")),
-				mcp.WithArray("ForwardingRules", mcp.Required(), mcp.Description("Forwarding rules to remove"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithArray("ForwardingRules", mcp.Required(), mcp.Description("Forwarding rules to remove"), mcp.Items(forwardingRuleItems)),
 			),
 		},
 	}
