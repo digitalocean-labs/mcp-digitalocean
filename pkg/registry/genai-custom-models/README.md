@@ -6,6 +6,8 @@ This package provides MCP tools for managing custom (bring-your-own) models on D
 
 The custom models tools enable users to:
 - List custom models with status filtering and pagination
+- Get the full details of a single custom model
+- List or search Model Catalog models and custom models together
 - Import models from HuggingFace or other sources
 - Update model metadata (name, description, tags, and — for Spaces-imported models — input/output modalities, parameter count, license)
 - Delete custom models
@@ -44,6 +46,18 @@ List custom models with optional status filter and pagination.
   "max_threshold": 10
 }
 ```
+
+### `genai-custom-models-get`
+Get the full catalog card for a custom model, including its status, architecture, source, size, license, tags, active deployments, and cost estimate.
+
+**Arguments:**
+- `uuid` (string, required): UUID of the custom model
+
+### `genai-models-unified-search`
+List or search both Model Catalog models and custom models. Returns one Markdown table for each. An empty query lists every model.
+
+**Arguments:**
+- `query` (string, optional): Partial model name or search string
 
 ### `genai-custom-models-import`
 Import a custom model from an external source (e.g. HuggingFace). Starts an async import job.

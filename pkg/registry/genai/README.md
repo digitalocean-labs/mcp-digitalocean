@@ -482,6 +482,13 @@ Get a single model evaluation run with per-prompt results.
 
 **Returns:** JSON object with full run detail and per-prompt results
 
+#### `genai-model-eval-update-run`
+Rename a model evaluation run. The name is the only field you can change.
+
+**Arguments:**
+- `eval_run_uuid` (string, required): UUID of the evaluation run
+- `name` (string, required): New name for the evaluation run
+
 #### `genai-model-eval-get-results-download-url`
 Get a presigned download URL for the full results of an evaluation run.
 
@@ -518,6 +525,17 @@ Cancel an in-progress model evaluation run by UUID. The run transitions to `MODE
 - `confirm_cancel` (boolean, required): Must be true; only after the user has agreed in chat
 
 **Returns:** JSON object with the cancelled run summary.
+
+#### `genai-model-eval-list-presets`
+List model evaluation presets. A preset is a reusable evaluation configuration with a dataset, judge model, and metrics.
+
+**Arguments:** none
+
+#### `genai-model-eval-get-preset`
+Get a single model evaluation preset by UUID.
+
+**Arguments:**
+- `eval_preset_uuid` (string, required): UUID of the evaluation preset
 
 #### `genai-model-eval-delete-preset`
 Delete a saved model evaluation preset by UUID. Existing runs that referenced the preset are not affected.
