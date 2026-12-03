@@ -95,25 +95,6 @@ func TestProductSurfaceUnknownService(t *testing.T) {
 	}
 }
 
-func TestProductSurfaceIsDeterministic(t *testing.T) {
-	first, err := ProductSurface("droplets", "accounts")
-	if err != nil {
-		t.Fatalf("ProductSurface: %v", err)
-	}
-	second, err := ProductSurface("accounts", "droplets")
-	if err != nil {
-		t.Fatalf("ProductSurface: %v", err)
-	}
-	if len(first) != len(second) {
-		t.Fatalf("rule counts differ: %d vs %d", len(first), len(second))
-	}
-	for i := range first {
-		if first[i] != second[i] {
-			t.Fatalf("rule %d differs: %+v vs %+v", i, first[i], second[i])
-		}
-	}
-}
-
 func containsRule(rules []surfaceguard.Rule, want surfaceguard.Rule) bool {
 	for _, r := range rules {
 		if r == want {

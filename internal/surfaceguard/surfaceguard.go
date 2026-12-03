@@ -138,13 +138,7 @@ func (s *Surface) check(u *url.URL) error {
 }
 
 func cleanPath(p string) string {
-	if p == "" {
-		return "/"
-	}
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	return path.Clean(p)
+	return path.Clean("/" + p)
 }
 
 func hasPrefix(p, prefix string) bool {
@@ -163,26 +157,20 @@ func sameHost(ruleHost string, u *url.URL) bool {
 	if !strings.EqualFold(strings.Trim(ruleHost, "[]"), u.Hostname()) {
 		return false
 	}
-	port := u.Port()
-	return port == "" || port == defaultPort(u.Scheme)
-}
-
-func defaultPort(scheme string) string {
-	switch strings.ToLower(scheme) {
-	case "https":
-		return "443"
-	case "http":
-		return "80"
+	switch u.Port() {
+	case "":
+		return true
+	case "443":
+		return strings.EqualFold(u.Scheme, "https")
+	case "80":
+		return strings.EqualFold(u.Scheme, "http")
 	default:
-		return ""
+		return false
 	}
 }
 
 func endpointParts(raw string) (scheme, host string) {
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "https", ""
-	}
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
 	}

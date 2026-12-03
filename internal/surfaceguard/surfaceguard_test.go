@@ -39,6 +39,7 @@ func TestCheck(t *testing.T) {
 	s := New("https://api.digitalocean.com", []Rule{
 		{Prefix: "/v2/databases"},
 		{Host: "inference.do-ai.run", Prefix: "/v1/batches"},
+		{Host: "example.com:8443", Prefix: "/v2/databases"},
 	}, ModeEnforce, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	tests := []struct {
@@ -54,12 +55,15 @@ func TestCheck(t *testing.T) {
 		{"https://api.digitalocean.com/v2/databases/%2e%2e/%2e%2e/account", false},
 		{"https://api.digitalocean.com/v2/databases%2f..%2f..%2faccount", false},
 		{"https://api.digitalocean.com:443/v2/databases", true},
+		{"https://api.digitalocean.com:8443/v2/databases", false},
 		{"https://API.DIGITALOCEAN.COM/v2/databases", true},
 		{"http://api.digitalocean.com/v2/databases", false},
 		{"https://inference.do-ai.run/v1/batches", true},
 		{"https://inference.do-ai.run/v1/batches/abc", true},
 		{"http://inference.do-ai.run/v1/batches", false},
 		{"https://inference.do-ai.run/v1/other", false},
+		{"https://example.com:8443/v2/databases", true},
+		{"https://example.com:9443/v2/databases", false},
 		{"https://example.com/v2/databases", false}, // host outside the surface
 	}
 	for _, tt := range tests {
@@ -77,85 +81,39 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-func TestSameHostComparesPorts(t *testing.T) {
-	u, err := url.Parse("https://example.com:8443/v2/databases")
-	if err != nil {
-		t.Fatalf("parse: %v", err)
+func TestTransport(t *testing.T) {
+	tests := []struct {
+		name     string
+		mode     Mode
+		rules    []Rule
+		raw      string
+		wantErr  bool
+		wantHits int32
+	}{
+		{"enforce blocks before base", ModeEnforce, []Rule{{Prefix: "/v2/databases"}}, "https://api.digitalocean.com/v2/account", true, 0},
+		{"shadow allows and logs", ModeShadow, []Rule{{Prefix: "/v2/databases"}}, "https://api.digitalocean.com/v2/account", false, 1},
+		{"empty rules block", ModeEnforce, nil, "https://api.digitalocean.com/v2/regions", true, 0},
 	}
-	if !sameHost("example.com:8443", u) {
-		t.Fatal("sameHost rejected the matching host and port")
-	}
-	if sameHost("example.com:9443", u) {
-		t.Fatal("sameHost accepted a different port")
-	}
-	if sameHost("example.com", u) {
-		t.Fatal("sameHost accepted a non-default port for a portless rule")
-	}
-
-	defaultPortURL, err := url.Parse("https://example.com:443/v2/databases")
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	if !sameHost("example.com", defaultPortURL) {
-		t.Fatal("sameHost rejected the default HTTPS port")
-	}
-	if sameHost("example.com", &url.URL{Scheme: "https", Host: "example.com:8443"}) {
-		t.Fatal("sameHost accepted an explicit non-default port")
-	}
-}
-
-func TestTransportEnforceBlocksBeforeBase(t *testing.T) {
-	var hits int32
-	base := roundTripperFunc(func(*http.Request) (*http.Response, error) {
-		atomic.AddInt32(&hits, 1)
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
-	})
-	s := New("https://api.digitalocean.com", []Rule{{Prefix: "/v2/databases"}}, ModeEnforce, testLogger())
-	req := httptest.NewRequest(http.MethodGet, "https://api.digitalocean.com/v2/account", nil)
-
-	_, err := s.Transport(base).RoundTrip(req)
-	if err == nil {
-		t.Fatal("RoundTrip allowed a cross-product path")
-	}
-	if !strings.Contains(err.Error(), "product surface") {
-		t.Fatalf("error = %v, want product surface error", err)
-	}
-	if got := atomic.LoadInt32(&hits); got != 0 {
-		t.Fatalf("base transport called %d times, want 0", got)
-	}
-}
-
-func TestTransportShadowAllowsAndLogs(t *testing.T) {
-	var hits int32
-	base := roundTripperFunc(func(*http.Request) (*http.Response, error) {
-		atomic.AddInt32(&hits, 1)
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
-	})
-	s := New("https://api.digitalocean.com", []Rule{{Prefix: "/v2/databases"}}, ModeShadow, testLogger())
-	req := httptest.NewRequest(http.MethodGet, "https://api.digitalocean.com/v2/account", nil)
-
-	if _, err := s.Transport(base).RoundTrip(req); err != nil {
-		t.Fatalf("shadow RoundTrip: %v", err)
-	}
-	if got := atomic.LoadInt32(&hits); got != 1 {
-		t.Fatalf("base transport called %d times, want 1", got)
-	}
-}
-
-func TestTransportEmptyRulesBlocks(t *testing.T) {
-	var hits int32
-	base := roundTripperFunc(func(*http.Request) (*http.Response, error) {
-		atomic.AddInt32(&hits, 1)
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
-	})
-	s := New("https://api.digitalocean.com", nil, ModeEnforce, testLogger())
-	req := httptest.NewRequest(http.MethodGet, "https://api.digitalocean.com/v2/regions", nil)
-
-	if _, err := s.Transport(base).RoundTrip(req); err == nil {
-		t.Fatal("empty rule set allowed a request")
-	}
-	if got := atomic.LoadInt32(&hits); got != 0 {
-		t.Fatalf("base transport called %d times, want 0", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var hits int32
+			base := roundTripperFunc(func(*http.Request) (*http.Response, error) {
+				atomic.AddInt32(&hits, 1)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			})
+			s := New("https://api.digitalocean.com", tt.rules, tt.mode, testLogger())
+			req := httptest.NewRequest(http.MethodGet, tt.raw, nil)
+			_, err := s.Transport(base).RoundTrip(req)
+			if tt.wantErr && (err == nil || !strings.Contains(err.Error(), "product surface")) {
+				t.Fatalf("RoundTrip error = %v, want product surface error", err)
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("RoundTrip: %v", err)
+			}
+			if got := atomic.LoadInt32(&hits); got != tt.wantHits {
+				t.Fatalf("base transport called %d times, want %d", got, tt.wantHits)
+			}
+		})
 	}
 }
 
