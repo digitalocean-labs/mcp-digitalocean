@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -58,6 +59,26 @@ func TestDefaultFetchHuggingFaceCommitSHA(t *testing.T) {
 	sha, err := defaultFetchHuggingFaceCommitSHA(context.Background(), "org/model", "secret")
 	require.NoError(t, err)
 	require.Equal(t, "token-sha", sha)
+}
+
+func TestDefaultFetchHuggingFaceCommitSHA_doesNotFollowRedirect(t *testing.T) {
+	var targetHits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/models/evil" {
+			atomic.AddInt32(&targetHits, 1)
+			return
+		}
+		http.Redirect(w, r, "/api/models/evil", http.StatusMovedPermanently)
+	}))
+	t.Cleanup(srv.Close)
+
+	oldBase := huggingFaceModelsAPIBase
+	huggingFaceModelsAPIBase = srv.URL + "/api/models"
+	t.Cleanup(func() { huggingFaceModelsAPIBase = oldBase })
+
+	_, err := defaultFetchHuggingFaceCommitSHA(context.Background(), "org/model", "secret")
+	require.Error(t, err)
+	require.Zero(t, atomic.LoadInt32(&targetHits))
 }
 
 func TestImportModel_hfFetchFailsBeforeClient(t *testing.T) {
