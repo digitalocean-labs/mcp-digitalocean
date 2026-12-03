@@ -33,11 +33,13 @@ func TestClientFromContextUserAgent(t *testing.T) {
 			ctx := middleware.WithAuthKey(context.Background(), "Bearer dop_v1_token")
 			ctx = middleware.WithCallerUserAgent(ctx, tt.callerUA)
 
-			client, err := clientFromContext(ctx, "https://api.digitalocean.com", "do-remote-mcp", "")
+			client, err := clientFromContext(ctx, "https://api.digitalocean.com", "do-remote-mcp", "", nil)
 			if err != nil {
 				t.Fatalf("clientFromContext: %v", err)
 			}
-			ua := client.UserAgent
+			// godo appends Agent/<name> when it detects an AI agent host. It is
+			// environment state, not part of this server's composition logic.
+			ua := stripGodoAgentToken(client.UserAgent)
 			if !strings.HasPrefix(ua, tt.wantPrefix) || !strings.HasSuffix(ua, tt.wantSuffix) {
 				t.Fatalf("user agent = %q, want %q...%q", ua, tt.wantPrefix, tt.wantSuffix)
 			}
@@ -46,6 +48,18 @@ func TestClientFromContextUserAgent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func stripGodoAgentToken(ua string) string {
+	fields := strings.Fields(ua)
+	kept := fields[:0]
+	for _, field := range fields {
+		if strings.HasPrefix(field, "Agent/") {
+			continue
+		}
+		kept = append(kept, field)
+	}
+	return strings.Join(kept, " ")
 }
 
 func TestSplitCallerUserAgent(t *testing.T) {
