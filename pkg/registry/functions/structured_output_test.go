@@ -31,7 +31,7 @@ func TestStructuredOutputSatisfiesDeclaredSchema(t *testing.T) {
 	mock.EXPECT().
 		ListNamespaces(gomock.Any()).
 		Return([]godo.FunctionsNamespace{
-			{Namespace: "ns-1", Label: "test-1", Region: "nyc1", ApiHost: "https://faas.example.com"},
+			{Namespace: "ns-1", Label: "test-1", Region: "nyc1", ApiHost: "https://faas.example.com", Key: "secret-ns-key"},
 		}, nil, nil).
 		Times(1)
 
@@ -65,6 +65,10 @@ func TestStructuredOutputSatisfiesDeclaredSchema(t *testing.T) {
 	// structuredContent a JSON object.
 	require.Len(t, resp.Result.StructuredContent.Namespaces, 1)
 	require.Equal(t, "ns-1", resp.Result.StructuredContent.Namespaces[0].Namespace)
+	require.Empty(t, resp.Result.StructuredContent.Namespaces[0].Key)
+	require.NotContains(t, string(raw), "secret-ns-key")
+	require.NotContains(t, string(namespaceListOut.RawSchema()), `"key"`)
+	require.NotContains(t, string(namespaceOut.RawSchema()), `"key"`)
 
 	// The text block is retained for backwards compatibility and carries the
 	// bare payload, without the envelope.

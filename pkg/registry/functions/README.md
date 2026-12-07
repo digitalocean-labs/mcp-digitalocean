@@ -20,7 +20,7 @@ When in doubt — especially if the user might iterate on the function later —
   **Arguments:** None
 
 - **functions-get-namespace**
-  Get a DigitalOcean Functions namespace by ID. Returns full namespace details including api_host and key for data plane access.
+  Get a DigitalOcean Functions namespace by ID. Returns namespace metadata including api_host, region, label, and UUID (the data-plane key is omitted).
   **Arguments:**
     - `NamespaceID` (string, required): The UUID of the namespace
 

@@ -1,10 +1,51 @@
 package functions
 
 import (
+	"time"
+
 	"github.com/digitalocean/godo"
 
 	"mcp-digitalocean/pkg/registry/common"
 )
+
+// namespaceOutput projects godo.FunctionsNamespace without the data-plane Key
+// credential so routine namespace reads and creates do not expose secrets into
+// agent context or advertise them in the declared output schema.
+type namespaceOutput struct {
+	ApiHost   string    `json:"api_host,omitempty"`
+	Namespace string    `json:"namespace,omitempty"`
+	CreatedAt time.Time `json:"created_at,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	Label     string    `json:"label,omitempty"`
+	Region    string    `json:"region,omitempty"`
+	UUID      string    `json:"uuid,omitempty"`
+}
+
+func newNamespaceOutput(ns *godo.FunctionsNamespace) *namespaceOutput {
+	if ns == nil {
+		return nil
+	}
+	return &namespaceOutput{
+		ApiHost:   ns.ApiHost,
+		Namespace: ns.Namespace,
+		CreatedAt: ns.CreatedAt,
+		UpdatedAt: ns.UpdatedAt,
+		Label:     ns.Label,
+		Region:    ns.Region,
+		UUID:      ns.UUID,
+	}
+}
+
+func newNamespaceListOutput(namespaces []godo.FunctionsNamespace) []namespaceOutput {
+	if namespaces == nil {
+		return nil
+	}
+	out := make([]namespaceOutput, len(namespaces))
+	for i := range namespaces {
+		out[i] = *newNamespaceOutput(&namespaces[i])
+	}
+	return out
+}
 
 // Output contracts for this package's tools; see the marketplace package for
 // the convention.
@@ -40,8 +81,8 @@ import (
 // third under result, because that return value is user-defined and may reuse
 // a key the activation model types differently, or not be an object at all.
 var (
-	namespaceListOut = common.NewOutput[[]godo.FunctionsNamespace]("namespaces")
-	namespaceOut     = common.NewOutput[*godo.FunctionsNamespace]("namespace")
+	namespaceListOut = common.NewOutput[[]namespaceOutput]("namespaces")
+	namespaceOut     = common.NewOutput[*namespaceOutput]("namespace")
 	accessKeyListOut = common.NewOutput[[]godo.FunctionsAccessKey]("access_keys")
 	accessKeyOut     = common.NewOutput[*godo.FunctionsAccessKey]("access_key")
 	triggerListOut   = common.NewOutput[[]godo.FunctionsTrigger]("triggers")
