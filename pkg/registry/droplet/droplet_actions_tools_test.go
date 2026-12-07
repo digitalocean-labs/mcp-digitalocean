@@ -1345,3 +1345,56 @@ func TestDropletActionsTool_snapshotDroplet(t *testing.T) {
 		})
 	}
 }
+
+func TestDropletActionsTool_passwordResetDroplet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockActions := NewMockDropletActionsService(ctrl)
+	mockActions.EXPECT().PasswordReset(gomock.Any(), 123).Return(&godo.Action{ID: 2002, Status: "completed"}, nil, nil).Times(1)
+
+	tool := setupDropletActionsToolWithMocks(mockActions)
+	resp, err := tool.passwordResetDroplet(context.Background(), mcp.CallToolRequest{
+		Params: mcp.CallToolParams{Arguments: map[string]any{"ID": float64(123)}},
+	})
+	require.NoError(t, err)
+	require.False(t, resp.IsError)
+}
+
+func TestDropletActionsTool_rebuildByImageSlugDroplet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockActions := NewMockDropletActionsService(ctrl)
+	mockActions.EXPECT().RebuildByImageSlug(gomock.Any(), 123, "ubuntu-22-04-x64").Return(&godo.Action{ID: 2003, Status: "in-progress"}, nil, nil).Times(1)
+
+	tool := setupDropletActionsToolWithMocks(mockActions)
+	resp, err := tool.rebuildByImageSlugDroplet(context.Background(), mcp.CallToolRequest{
+		Params: mcp.CallToolParams{Arguments: map[string]any{"ID": float64(123), "ImageSlug": "ubuntu-22-04-x64"}},
+	})
+	require.NoError(t, err)
+	require.False(t, resp.IsError)
+}
+
+func TestDropletActionsTool_MissingRequiredArgs(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tool := setupDropletActionsToolWithMocks(NewMockDropletActionsService(ctrl))
+	for _, st := range tool.Tools() {
+		t.Run(st.Tool.Name+"/empty", func(t *testing.T) {
+			resp, err := st.Handler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{}}})
+			require.NoError(t, err)
+			require.True(t, resp.IsError)
+		})
+		if len(st.Tool.InputSchema.Required) > 1 {
+			t.Run(st.Tool.Name+"/missing-second", func(t *testing.T) {
+				resp, err := st.Handler(context.Background(), mcp.CallToolRequest{
+					Params: mcp.CallToolParams{Arguments: map[string]any{"ID": float64(123), "Tag": "web"}},
+				})
+				require.NoError(t, err)
+				require.True(t, resp.IsError)
+			})
+		}
+	}
+}

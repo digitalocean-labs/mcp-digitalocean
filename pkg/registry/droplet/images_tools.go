@@ -27,19 +27,12 @@ func NewImageTool(client func(ctx context.Context) (*godo.Client, error)) *Image
 
 // listImages lists images with pagination and optional type filtering.
 func (i *ImageTool) listImages(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	page, ok := req.GetArguments()["Page"].(float64)
-	if !ok {
-		page = defaultImagesPage
-	}
-	perPage, ok := req.GetArguments()["PerPage"].(float64)
-	if !ok {
-		perPage = defaultImagesPageSize
-	}
-	imageType, _ := req.GetArguments()["Type"].(string)
+	args := req.GetArguments()
+	opt := paginationOpts(args, defaultImagesPage, defaultImagesPageSize)
+	imageType := stringArg(args, "Type")
 
-	opt := &godo.ListOptions{
-		Page:    int(page),
-		PerPage: int(perPage),
+	if imageType != "" && imageType != "distribution" && imageType != "application" && imageType != "user" {
+		return mcp.NewToolResultError("Type must be one of: distribution, application, user"), nil
 	}
 
 	client, err := i.client(ctx)
@@ -77,9 +70,9 @@ func (i *ImageTool) listImages(ctx context.Context, req mcp.CallToolRequest) (*m
 
 // getImageByID retrieves a specific image by its numeric ID.
 func (i *ImageTool) getImageByID(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	id, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("Image ID is required"), nil
+	id, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := i.client(ctx)
@@ -87,7 +80,7 @@ func (i *ImageTool) getImageByID(ctx context.Context, req mcp.CallToolRequest) (
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	image, _, err := client.Images.GetByID(ctx, int(id))
+	image, _, err := client.Images.GetByID(ctx, id)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -97,35 +90,30 @@ func (i *ImageTool) getImageByID(ctx context.Context, req mcp.CallToolRequest) (
 
 // createImage creates a new custom image from a URL.
 func (i *ImageTool) createImage(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	name, ok := req.GetArguments()["Name"].(string)
-	if !ok || name == "" {
-		return mcp.NewToolResultError("Name is required"), nil
+	args := req.GetArguments()
+	name, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	url, ok := req.GetArguments()["Url"].(string)
-	if !ok || url == "" {
-		return mcp.NewToolResultError("Url is required"), nil
+	url, err := requiredString(args, "Url")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	region, ok := req.GetArguments()["Region"].(string)
-	if !ok || region == "" {
-		return mcp.NewToolResultError("Region is required"), nil
+	region, err := requiredString(args, "Region")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	distribution, _ := req.GetArguments()["Distribution"].(string)
-	description, _ := req.GetArguments()["Description"].(string)
-	tagsArg, _ := req.GetArguments()["Tags"].([]any)
-
-	var tags []string
-	for _, t := range tagsArg {
-		if s, ok := t.(string); ok {
-			tags = append(tags, s)
-		}
+	tags, err := parseTags(args["Tags"])
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	createRequest := &godo.CustomImageCreateRequest{
 		Name:         name,
 		Url:          url,
 		Region:       region,
-		Distribution: distribution,
-		Description:  description,
+		Distribution: stringArg(args, "Distribution"),
+		Description:  stringArg(args, "Description"),
 		Tags:         tags,
 	}
 
@@ -144,13 +132,14 @@ func (i *ImageTool) createImage(ctx context.Context, req mcp.CallToolRequest) (*
 
 // updateImage updates an image's name.
 func (i *ImageTool) updateImage(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	id, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("Image ID is required"), nil
+	args := req.GetArguments()
+	id, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	name, ok := req.GetArguments()["Name"].(string)
-	if !ok || name == "" {
-		return mcp.NewToolResultError("Name is required"), nil
+	name, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := i.client(ctx)
@@ -162,7 +151,7 @@ func (i *ImageTool) updateImage(ctx context.Context, req mcp.CallToolRequest) (*
 		Name: name,
 	}
 
-	image, _, err := client.Images.Update(ctx, int(id), updateReq)
+	image, _, err := client.Images.Update(ctx, id, updateReq)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -172,9 +161,9 @@ func (i *ImageTool) updateImage(ctx context.Context, req mcp.CallToolRequest) (*
 
 // deleteImage deletes an image/snapshot by its numeric ID.
 func (i *ImageTool) deleteImage(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	id, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ID is required"), nil
+	id, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := i.client(ctx)
@@ -182,7 +171,7 @@ func (i *ImageTool) deleteImage(ctx context.Context, req mcp.CallToolRequest) (*
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	_, err = client.Images.Delete(ctx, int(id))
+	_, err = client.Images.Delete(ctx, id)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -202,8 +191,8 @@ func (i *ImageTool) Tools() []server.ServerTool {
 				imageSummariesOut.Schema(),
 				mcp.WithDescription("List available images (snapshots, backups, distributions, applications)."),
 				mcp.WithNumber("Page", mcp.DefaultNumber(defaultImagesPage), mcp.Description("Page number")),
-				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultImagesPageSize), mcp.Description("Items per page")),
-				mcp.WithString("Type", mcp.Description("Filter by type: 'distribution', 'application', 'user' (snapshots/backups). If omitted, lists all.")),
+				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultImagesPageSize), mcp.Description("Items per page (max 200)")),
+				mcp.WithString("Type", mcp.Enum("distribution", "application", "user"), mcp.Description("Filter by type: 'distribution', 'application', 'user' (snapshots/backups). If omitted, lists all.")),
 			),
 		},
 		{

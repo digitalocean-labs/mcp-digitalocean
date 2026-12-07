@@ -60,6 +60,11 @@ func TestImageTool_listImages(t *testing.T) {
 			},
 		},
 		{
+			name:    "Invalid Type",
+			args:    map[string]any{"Type": "invalid"},
+			wantErr: true,
+		},
+		{
 			name: "API Error",
 			args: map[string]any{},
 			setup: func(m *MockImagesService) {
