@@ -635,6 +635,42 @@ func TestPatchSessionManifestResponseFields(t *testing.T) {
 	}, got.Session.Update.Changes.Egress)
 }
 
+func TestPatchSessionSettings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args map[string]any
+		want map[string]any
+	}{
+		"rename": {
+			args: map[string]any{"SessionID": testSessionID, "Name": "renamed"},
+			want: map[string]any{"name": "renamed"},
+		},
+		"keep warm off": {
+			args: map[string]any{"SessionID": testSessionID, "KeepWarm": false},
+			want: map[string]any{"keep_warm": false},
+		},
+		// Each setting is sent only when the caller names it, so a rename
+		// next to a consent leaves keep_warm alone.
+		"rename with consent": {
+			args: map[string]any{"SessionID": testSessionID, "Name": "renamed", "ResumeOnTopoff": true},
+			want: map[string]any{"name": "renamed", "resume_on_topoff": true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var gotBody map[string]any
+			tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewDecoder(r.Body).Decode(&gotBody)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "renamed", "SESSION_STATUS_READY") + `}`))
+			})
+
+			res, err := tool.patchSession(context.Background(), request(tc.args))
+			require.NoError(t, err)
+			require.False(t, res.IsError)
+			require.Equal(t, tc.want, gotBody)
+		})
+	}
+}
+
 func TestPatchSessionValidation(t *testing.T) {
 	tool := newTestTool(t, func(http.ResponseWriter, *http.Request) {
 		t.Fatal("API must not be called for invalid input")
@@ -645,6 +681,8 @@ func TestPatchSessionValidation(t *testing.T) {
 		"invalid session id":       {"SessionID": "not-uuid", "ResumeOnTopoff": true},
 		"missing patchable fields": {"SessionID": testSessionID},
 		"both fields":              {"SessionID": testSessionID, "ResumeOnTopoff": true, "Manifest": "tools: []\n"},
+		"name with manifest":       {"SessionID": testSessionID, "Name": "renamed", "Manifest": "tools: []\n"},
+		"keep warm with manifest":  {"SessionID": testSessionID, "KeepWarm": true, "Manifest": "tools: []\n"},
 		"empty manifest string":    {"SessionID": testSessionID, "Manifest": ""},
 		"empty manifest object":    {"SessionID": testSessionID, "Manifest": map[string]any{}},
 		"manifest wrong type":      {"SessionID": testSessionID, "Manifest": 42},
