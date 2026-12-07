@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"mcp-digitalocean/internal/surfaceguard"
 )
 
 const owBasePath = "/api/v1"
@@ -30,7 +32,8 @@ func newOWClient(apiHost, authKey string) *owClient {
 	return &owClient{
 		apiHost: apiHost,
 		authKey: authKey,
-		http:    http.DefaultClient,
+		// Do not let a redirect carry the namespace auth key to an unchosen URL.
+		http: &http.Client{CheckRedirect: surfaceguard.NoRedirect},
 	}
 }
 
@@ -72,7 +75,7 @@ func (c *owClient) do(ctx context.Context, method, path string, query url.Values
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		var oe owError
 		if json.Unmarshal(data, &oe) == nil && oe.Error != "" {
 			return nil, fmt.Errorf("openwhisk API error (HTTP %d): %s", resp.StatusCode, oe.Error)
