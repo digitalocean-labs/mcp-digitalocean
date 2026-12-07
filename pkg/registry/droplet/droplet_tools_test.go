@@ -131,6 +131,34 @@ func TestDropletTool_createDroplet(t *testing.T) {
 			mockSetup:   func(m *MockDropletsService) {},
 			expectError: true,
 		},
+		{
+			name: "Successful create with SSHKeys and Tags",
+			args: map[string]any{
+				"Name":      "ssh-droplet",
+				"Size":      "s-1vcpu-1gb",
+				"ImageSlug": "ubuntu-22-04-x64",
+				"Region":    "nyc1",
+				"SSHKeys":   []any{"12345", float64(67890), "aa:bb:cc:dd"},
+				"Tags":      []any{"web", "prod"},
+			},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					Create(gomock.Any(), &godo.DropletCreateRequest{
+						Name:   "ssh-droplet",
+						Region: "nyc1",
+						Size:   "s-1vcpu-1gb",
+						Image:  godo.DropletCreateImage{Slug: "ubuntu-22-04-x64"},
+						SSHKeys: []godo.DropletCreateSSHKey{
+							{ID: 12345},
+							{ID: 67890},
+							{Fingerprint: "aa:bb:cc:dd"},
+						},
+						Tags: []string{"web", "prod"},
+					}).
+					Return(testDroplet, nil, nil).
+					Times(1)
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -438,6 +466,141 @@ func TestDropletTool_getDroplets(t *testing.T) {
 			require.Equal(t, float64(testDroplet.ID), out["id"])
 			require.Equal(t, testDroplet.Name, out["name"])
 			require.Equal(t, testDroplet.SizeSlug, out["size_slug"])
+		})
+	}
+}
+
+func TestDropletTool_enablePrivateNetworking(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	for _, tc := range []struct {
+		name      string
+		args      map[string]any
+		mockSetup func(*MockDropletActionsService)
+		wantErr   bool
+	}{
+		{
+			name: "success",
+			args: map[string]any{"ID": float64(123)},
+			mockSetup: func(m *MockDropletActionsService) {
+				m.EXPECT().EnablePrivateNetworking(gomock.Any(), 123).Return(&godo.Action{ID: 501, Status: "in-progress"}, nil, nil).Times(1)
+			},
+		},
+		{
+			name: "api error",
+			args: map[string]any{"ID": float64(456)},
+			mockSetup: func(m *MockDropletActionsService) {
+				m.EXPECT().EnablePrivateNetworking(gomock.Any(), 456).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockActions := NewMockDropletActionsService(ctrl)
+			tc.mockSetup(mockActions)
+			tool := setupDropletToolWithMocks(NewMockDropletsService(ctrl), mockActions)
+			resp, err := tool.enablePrivateNetworking(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.wantErr, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_getDropletKernels(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	for _, tc := range []struct {
+		name      string
+		args      map[string]any
+		mockSetup func(*MockDropletsService)
+		wantErr   bool
+	}{
+		{
+			name: "default pagination",
+			args: map[string]any{"ID": float64(123)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().Kernels(gomock.Any(), 123, &godo.ListOptions{Page: 1, PerPage: 100}).Return([]godo.Kernel{{ID: 1}}, nil, nil).Times(1)
+			},
+		},
+		{
+			name: "explicit pagination",
+			args: map[string]any{"ID": float64(123), "Page": float64(2), "PerPage": float64(50)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().Kernels(gomock.Any(), 123, &godo.ListOptions{Page: 2, PerPage: 50}).Return([]godo.Kernel{{ID: 2}}, nil, nil).Times(1)
+			},
+		},
+		{
+			name: "api error",
+			args: map[string]any{"ID": float64(456)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().Kernels(gomock.Any(), 456, gomock.Any()).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			tc.mockSetup(mockDroplets)
+			tool := setupDropletToolWithMocks(mockDroplets, NewMockDropletActionsService(ctrl))
+			resp, err := tool.getDropletKernels(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.wantErr, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_getDropletBackupPolicy(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	for _, tc := range []struct {
+		name      string
+		args      map[string]any
+		mockSetup func(*MockDropletsService)
+		wantErr   bool
+	}{
+		{
+			name: "success",
+			args: map[string]any{"ID": float64(123)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().GetBackupPolicy(gomock.Any(), 123).Return(&godo.DropletBackupPolicy{DropletID: 123, BackupEnabled: true}, nil, nil).Times(1)
+			},
+		},
+		{
+			name: "api error",
+			args: map[string]any{"ID": float64(456)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().GetBackupPolicy(gomock.Any(), 456).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			tc.mockSetup(mockDroplets)
+			tool := setupDropletToolWithMocks(mockDroplets, NewMockDropletActionsService(ctrl))
+			resp, err := tool.getDropletBackupPolicy(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.wantErr, resp.IsError)
+		})
+	}
+}
+
+func TestDropletTool_MissingRequiredArgs(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tool := setupDropletToolWithMocks(NewMockDropletsService(ctrl), NewMockDropletActionsService(ctrl))
+	for _, st := range tool.Tools() {
+		if len(st.Tool.InputSchema.Required) == 0 {
+			continue
+		}
+		t.Run(st.Tool.Name, func(t *testing.T) {
+			resp, err := st.Handler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{}}})
+			require.NoError(t, err)
+			require.True(t, resp.IsError)
 		})
 	}
 }

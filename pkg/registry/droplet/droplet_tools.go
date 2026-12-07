@@ -22,18 +22,35 @@ func NewDropletTool(client func(ctx context.Context) (*godo.Client, error)) *Dro
 	}
 }
 
+const (
+	defaultDropletKernelsPage    = 1
+	defaultDropletKernelsPerPage = 100
+)
+
 // CreateDroplet creates a new droplet
 func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := req.GetArguments()
-	dropletName := args["Name"].(string)
-	size := args["Size"].(string)
-	region := args["Region"].(string)
-	backup, _ := args["Backup"].(bool)         // Defaults to false
-	monitoring, _ := args["Monitoring"].(bool) // Defaults to false
+	dropletName, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	size, err := requiredString(args, "Size")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	region, err := requiredString(args, "Region")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	backup := boolArg(args, "Backup")
+	monitoring := boolArg(args, "Monitoring")
 
-	imageID, hasID := args["ImageID"].(float64)
-	imageSlug, hasSlug := args["ImageSlug"].(string)
-	hasSlug = hasSlug && imageSlug != ""
+	imageID, hasID, err := optionalPositiveInt(args, "ImageID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	imageSlug := stringArg(args, "ImageSlug")
+	hasSlug := imageSlug != ""
 
 	if !hasID && !hasSlug {
 		return mcp.NewToolResultError("exactly one of ImageID or ImageSlug must be provided"), nil
@@ -46,32 +63,17 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 	if hasSlug {
 		image = godo.DropletCreateImage{Slug: imageSlug}
 	} else {
-		image = godo.DropletCreateImage{ID: int(imageID)}
+		image = godo.DropletCreateImage{ID: imageID}
 	}
 
-	// Handle SSH keys if provided
-	var sshKeys []godo.DropletCreateSSHKey
-	if sshKeysRaw, ok := args["SSHKeys"]; ok && sshKeysRaw != nil {
-		sshKeysList := sshKeysRaw.([]interface{})
-		for _, key := range sshKeysList {
-			switch v := key.(type) {
-			case float64:
-				sshKeys = append(sshKeys, godo.DropletCreateSSHKey{ID: int(v)})
-			case string:
-				sshKeys = append(sshKeys, godo.DropletCreateSSHKey{Fingerprint: v})
-			}
-		}
+	sshKeys, err := parseSSHKeys(args["SSHKeys"])
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	// Handle tags if provided
-	var tags []string
-	if tagsRaw, ok := args["Tags"]; ok && tagsRaw != nil {
-		tagsList := tagsRaw.([]interface{})
-		for _, tag := range tagsList {
-			if tagStr, ok := tag.(string); ok {
-				tags = append(tags, tagStr)
-			}
-		}
+	tags, err := parseTags(args["Tags"])
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	// Create the droplet
@@ -100,14 +102,17 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 
 // deleteDroplet deletes a droplet
 func (d *DropletTool) deleteDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := d.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	_, err = client.Droplets.Delete(ctx, int(dropletID))
+	_, err = client.Droplets.Delete(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -116,14 +121,17 @@ func (d *DropletTool) deleteDroplet(ctx context.Context, req mcp.CallToolRequest
 
 // getDropletNeighbors gets a droplet's neighbors
 func (d *DropletTool) getDropletNeighbors(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := d.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	neighbors, _, err := client.Droplets.Neighbors(ctx, int(dropletID))
+	neighbors, _, err := client.Droplets.Neighbors(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -133,14 +141,17 @@ func (d *DropletTool) getDropletNeighbors(ctx context.Context, req mcp.CallToolR
 
 // enablePrivateNetworking enables private networking on a droplet
 func (d *DropletTool) enablePrivateNetworking(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := d.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.EnablePrivateNetworking(ctx, int(dropletID))
+	action, _, err := client.DropletActions.EnablePrivateNetworking(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -150,20 +161,20 @@ func (d *DropletTool) enablePrivateNetworking(ctx context.Context, req mcp.CallT
 
 // getDropletKernels gets available kernels for a droplet
 func (d *DropletTool) getDropletKernels(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-
-	// Use list options to get all kernels
-	opt := &godo.ListOptions{
-		Page:    1,
-		PerPage: 100,
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
+
+	opt := paginationOpts(args, defaultDropletKernelsPage, defaultDropletKernelsPerPage)
 
 	client, err := d.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	kernels, _, err := client.Droplets.Kernels(ctx, int(dropletID), opt)
+	kernels, _, err := client.Droplets.Kernels(ctx, dropletID, opt)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -171,11 +182,11 @@ func (d *DropletTool) getDropletKernels(ctx context.Context, req mcp.CallToolReq
 	return kernelsOut.Result(kernels)
 }
 
-// Tools returns a list of tool functions
+// getDropletByID retrieves a droplet by its numeric ID.
 func (d *DropletTool) getDropletByID(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	id, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("Droplet ID is required"), nil
+	id, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := d.client(ctx)
@@ -183,7 +194,7 @@ func (d *DropletTool) getDropletByID(ctx context.Context, req mcp.CallToolReques
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	droplet, _, err := client.Droplets.Get(ctx, int(id))
+	droplet, _, err := client.Droplets.Get(ctx, id)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -192,9 +203,9 @@ func (d *DropletTool) getDropletByID(ctx context.Context, req mcp.CallToolReques
 
 // getDropletBackupPolicy returns the backup policy for a droplet.
 func (d *DropletTool) getDropletBackupPolicy(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	id, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("Droplet ID is required"), nil
+	id, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := d.client(ctx)
@@ -202,7 +213,7 @@ func (d *DropletTool) getDropletBackupPolicy(ctx context.Context, req mcp.CallTo
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	policy, _, err := client.Droplets.GetBackupPolicy(ctx, int(id))
+	policy, _, err := client.Droplets.GetBackupPolicy(ctx, id)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -211,13 +222,14 @@ func (d *DropletTool) getDropletBackupPolicy(ctx context.Context, req mcp.CallTo
 }
 
 func (d *DropletTool) getDropletActionByID(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID, ok := req.GetArguments()["DropletID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("DropletID is required"), nil
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "DropletID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	actionID, ok := req.GetArguments()["ActionID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ActionID is required"), nil
+	actionID, err := requiredPositiveInt(args, "ActionID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := d.client(ctx)
@@ -225,7 +237,7 @@ func (d *DropletTool) getDropletActionByID(ctx context.Context, req mcp.CallTool
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Get(ctx, int(dropletID), int(actionID))
+	action, _, err := client.DropletActions.Get(ctx, dropletID, actionID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -234,19 +246,7 @@ func (d *DropletTool) getDropletActionByID(ctx context.Context, req mcp.CallTool
 
 // getDroplets lists all droplets for a user
 func (d *DropletTool) getDroplets(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	page, ok := req.GetArguments()["Page"].(float64)
-	if !ok {
-		page = 1
-	}
-	perPage, ok := req.GetArguments()["PerPage"].(float64)
-	if !ok {
-		perPage = 50
-	}
-
-	opt := &godo.ListOptions{
-		Page:    int(page),
-		PerPage: int(perPage),
-	}
+	opt := paginationOpts(req.GetArguments(), defaultListPage, defaultListPerPage)
 
 	client, err := d.client(ctx)
 	if err != nil {
@@ -278,11 +278,11 @@ func (d *DropletTool) Tools() []server.ServerTool {
 				mcp.WithString("Name", mcp.Required(), mcp.Description("Name of the droplet")),
 				mcp.WithString("Size", mcp.Required(), mcp.Description("Slug of the droplet size (e.g., s-1vcpu-1gb)")),
 				mcp.WithNumber("ImageID", mcp.Description("Numeric ID of the image to use. Mutually exclusive with ImageSlug.")),
-				mcp.WithString("ImageSlug", mcp.Description("Slug of the image to use (e.g., ubuntu-22-04-x64, wordpress-20-04). Use this for 1-click marketplace app images; slugs can be discovered via the 1-click-list tool. Mutually exclusive with ImageID.")),
+				mcp.WithString("ImageSlug", mcp.Description("Slug of the image to use (e.g., ubuntu-22-04-x64, wordpress-20-04). Use this for 1-click marketplace app images; slugs can be discovered via the marketplace-1-click-list tool. Mutually exclusive with ImageID.")),
 				mcp.WithString("Region", mcp.Required(), mcp.Description("Slug of the region (e.g., nyc3)")),
 				mcp.WithBoolean("Backup", mcp.DefaultBool(false), mcp.Description("Whether to enable backups")),
 				mcp.WithBoolean("Monitoring", mcp.DefaultBool(false), mcp.Description("Whether to enable monitoring")),
-				mcp.WithArray("SSHKeys", mcp.Description("Array of SSH key IDs (numbers) or fingerprints (strings) to add to the droplet"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithArray("SSHKeys", mcp.Description("Array of SSH key IDs (e.g., \"12345\") or fingerprints (e.g., \"aa:bb:...\") to add to the droplet"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithArray("Tags", mcp.Description("Array of tag names to apply to the droplet"), mcp.Items(map[string]any{"type": "string"})),
 			),
 		},
@@ -311,8 +311,10 @@ func (d *DropletTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsRead),
 				common.WithRisk(common.RiskLow),
 				kernelsOut.Schema(),
-				mcp.WithDescription("Get available kernels for a droplet"),
+				mcp.WithDescription("Get available kernels for a droplet. Supports pagination."),
 				mcp.WithNumber("ID", mcp.Required(), mcp.Description("ID of the droplet")),
+				mcp.WithNumber("Page", mcp.DefaultNumber(defaultDropletKernelsPage), mcp.Description("Page number")),
+				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultDropletKernelsPerPage), mcp.Description("Items per page (max 200)")),
 			),
 		},
 		{
@@ -353,8 +355,8 @@ func (d *DropletTool) Tools() []server.ServerTool {
 				common.WithRisk(common.RiskLow),
 				dropletSummariesOut.Schema(),
 				mcp.WithDescription("List all droplets for the user. Supports pagination."),
-				mcp.WithNumber("Page", mcp.DefaultNumber(1), mcp.Description("Page number")),
-				mcp.WithNumber("PerPage", mcp.DefaultNumber(50), mcp.Description("Items per page")),
+				mcp.WithNumber("Page", mcp.DefaultNumber(defaultListPage), mcp.Description("Page number")),
+				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultListPerPage), mcp.Description("Items per page (max 200)")),
 			),
 		},
 	}
