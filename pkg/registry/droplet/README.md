@@ -14,11 +14,11 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `Name` (string, required): Name of the Droplet  
   - `Size` (string, required): Slug of the Droplet size (e.g., `s-1vcpu-1gb`)  
   - `ImageID` (number, optional): Numeric ID of the image to use. Mutually exclusive with `ImageSlug`.  
-  - `ImageSlug` (string, optional): Slug of the image to use (e.g., `ubuntu-22-04-x64`, `wordpress-20-04`). Use this for 1-click marketplace app images; slugs can be discovered via the `1-click-list` tool. Mutually exclusive with `ImageID`.  
+  - `ImageSlug` (string, optional): Slug of the image to use (e.g., `ubuntu-22-04-x64`, `wordpress-20-04`). Use this for 1-click marketplace app images; slugs can be discovered via the `marketplace-1-click-list` tool. Mutually exclusive with `ImageID`.  
   - `Region` (string, required): Slug of the region (e.g., `nyc3`)  
   - `Backup` (boolean, optional, default: false): Enable backups  
   - `Monitoring` (boolean, optional, default: false): Enable monitoring  
-  - `SSHKeys` (array of strings, optional): SSH key IDs (numbers) or fingerprints to add to the droplet  
+  - `SSHKeys` (array of strings, optional): SSH key IDs (e.g., `"12345"`) or fingerprints (e.g., `"aa:bb:..."`) to add to the droplet  
   - `Tags` (array of strings, optional): Tag names to apply to the droplet
 
 - **droplet-delete**  
@@ -37,6 +37,16 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `Page` (number, default: 1): Page number  
   - `PerPage` (number, default: 50): Items per page
 
+- **droplet-kernels**  
+  Get available kernels for a Droplet.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
+- **droplet-backup-policy**  
+  Get a Droplet's backup policy.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
 ---
 
 ### Droplet Actions Tools
@@ -47,7 +57,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `DropletID` (number, required): Droplet ID  
   - `ActionID` (number, required): Action ID
 
-- **droplet-reboot**  
+- **reboot-droplet**  
   Reboot a Droplet.  
   **Arguments:**  
   - `ID` (number, required): Droplet ID
@@ -72,7 +82,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
     - `ID`: `12345`
 
 - **Reboot a Droplet:**  
-  Tool: `droplet-reboot`  
+  Tool: `reboot-droplet`  
   Arguments:  
     - `ID`: `12345`
 
@@ -94,7 +104,7 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `KernelID` (number, required): Kernel ID
 
 - **enable-ipv6-droplet**
-- **enable-private-net-droplet**
+- **droplet-enable-private-net**
 - **enable-backups-droplet**
 - **disable-backups-droplet**  
   Enable/disable features on a Droplet.  
@@ -154,11 +164,11 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `ImageID` (number, required): ID of the backup/snapshot image
 
 - **resize-droplet**  
-  Resize a droplet.  
+  Resize a droplet. Setting `ResizeDisk` to `true` permanently increases disk size and prevents later downgrading to a smaller disk.  
   **Arguments:**
   - `ID` (number, required): Droplet ID
   - `Size` (string, required): Slug of the new size (e.g., s-1vcpu-1gb)
-  - `ResizeDisk` (boolean, optional, default: false): Whether to resize the disk
+  - `ResizeDisk` (boolean, optional, default: false): Whether to permanently resize the disk to match the new size
 
 - **rebuild-droplet**  
   Rebuild a droplet from an image.  

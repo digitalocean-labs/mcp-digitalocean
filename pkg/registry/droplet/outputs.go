@@ -35,30 +35,39 @@ type (
 		Tags             []string           `json:"tags"`
 		VolumeIDs        []string           `json:"volume_ids"`
 		VPCUUID          string             `json:"vpc_uuid"`
+		SubnetUUID       string             `json:"subnet_uuid"`
 	}
 
 	imageSummary struct {
-		ID           int      `json:"id"`
-		Name         string   `json:"name"`
-		Slug         string   `json:"slug"`
-		Distribution string   `json:"distribution"`
-		Type         string   `json:"type"`
-		Public       bool     `json:"public"`
-		Regions      []string `json:"regions"`
-		CreatedAt    string   `json:"created_at"`
-		MinDiskSize  int      `json:"min_disk_size"`
+		ID            int      `json:"id"`
+		Name          string   `json:"name"`
+		Slug          string   `json:"slug"`
+		Distribution  string   `json:"distribution"`
+		Type          string   `json:"type"`
+		Public        bool     `json:"public"`
+		Regions       []string `json:"regions"`
+		CreatedAt     string   `json:"created_at"`
+		MinDiskSize   int      `json:"min_disk_size"`
+		SizeGigaBytes float64  `json:"size_gigabytes"`
+		Description   string   `json:"description"`
+		Tags          []string `json:"tags"`
+		Status        string   `json:"status"`
+		ErrorMessage  string   `json:"error_message"`
 	}
 
 	sizeSummary struct {
-		Slug         string   `json:"slug"`
-		Available    bool     `json:"available"`
-		PriceMonthly float64  `json:"price_monthly"`
-		PriceHourly  float64  `json:"price_hourly"`
-		Memory       int      `json:"memory"`
-		Vcpus        int      `json:"vcpus"`
-		Disk         int      `json:"disk"`
-		Transfer     float64  `json:"transfer"`
-		Regions      []string `json:"regions"`
+		Slug         string          `json:"slug"`
+		Available    bool            `json:"available"`
+		PriceMonthly float64         `json:"price_monthly"`
+		PriceHourly  float64         `json:"price_hourly"`
+		Memory       int             `json:"memory"`
+		Vcpus        int             `json:"vcpus"`
+		Disk         int             `json:"disk"`
+		Transfer     float64         `json:"transfer"`
+		Regions      []string        `json:"regions"`
+		Description  string          `json:"description"`
+		GPUInfo      *godo.GPUInfo   `json:"gpu_info"`
+		DiskInfo     []godo.DiskInfo `json:"disk_info"`
 	}
 )
 
@@ -85,20 +94,26 @@ func newDropletSummary(d godo.Droplet) dropletSummary {
 		Tags:             d.Tags,
 		VolumeIDs:        d.VolumeIDs,
 		VPCUUID:          d.VPCUUID,
+		SubnetUUID:       d.SubnetUUID,
 	}
 }
 
 func newImageSummary(i godo.Image) imageSummary {
 	return imageSummary{
-		ID:           i.ID,
-		Name:         i.Name,
-		Slug:         i.Slug,
-		Distribution: i.Distribution,
-		Type:         i.Type,
-		Public:       i.Public,
-		Regions:      i.Regions,
-		CreatedAt:    i.Created,
-		MinDiskSize:  i.MinDiskSize,
+		ID:            i.ID,
+		Name:          i.Name,
+		Slug:          i.Slug,
+		Distribution:  i.Distribution,
+		Type:          i.Type,
+		Public:        i.Public,
+		Regions:       i.Regions,
+		CreatedAt:     i.Created,
+		MinDiskSize:   i.MinDiskSize,
+		SizeGigaBytes: i.SizeGigaBytes,
+		Description:   i.Description,
+		Tags:          i.Tags,
+		Status:        i.Status,
+		ErrorMessage:  i.ErrorMessage,
 	}
 }
 
@@ -113,6 +128,9 @@ func newSizeSummary(s godo.Size) sizeSummary {
 		Disk:         s.Disk,
 		Transfer:     s.Transfer,
 		Regions:      s.Regions,
+		Description:  s.Description,
+		GPUInfo:      s.GPUInfo,
+		DiskInfo:     s.DiskInfo,
 	}
 }
 

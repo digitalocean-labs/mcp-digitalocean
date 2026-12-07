@@ -30,7 +30,7 @@ var expectedAnnotations = map[string]struct {
 	// droplet_tools.go
 	"droplet-create":             {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
 	"droplet-delete":             {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
-	"droplet-enable-private-net": {false, false, true, false, common.OpUpdate, common.RiskHigh, false, false},
+	"droplet-enable-private-net": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"droplet-kernels":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-get":                {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-backup-policy":      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -45,8 +45,8 @@ var expectedAnnotations = map[string]struct {
 	"power-on-droplets-tag":           {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"power-off-droplets-tag":          {false, false, true, false, common.OpUpdate, common.RiskHigh, false, false},
 	"shutdown-droplets-tag":           {false, false, true, false, common.OpUpdate, common.RiskHigh, false, false},
-	"enable-backups-droplets-tag":     {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
-	"disable-backups-droplets-tag":    {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
+	"enable-backups-droplets-tag":     {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"disable-backups-droplets-tag":    {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"snapshot-droplets-tag":           {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"enable-ipv6-droplets-tag":        {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"enable-private-net-droplets-tag": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
@@ -60,7 +60,7 @@ var expectedAnnotations = map[string]struct {
 	"rename-droplet":                  {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"change-kernel-droplet":           {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"enable-ipv6-droplet":             {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
-	"enable-backups-droplet":          {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
+	"enable-backups-droplet":          {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"disable-backups-droplet":         {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"snapshot-droplet":                {false, false, false, false, common.OpCreate, common.RiskLow, false, false},
 
