@@ -1,12 +1,15 @@
 package docs
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	jsonschemav6 "github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -184,8 +187,65 @@ func TestRegionAvailability(t *testing.T) {
 			for _, unwanted := range tc.excludes {
 				require.NotContains(t, text, unwanted)
 			}
+			if !tc.expectError {
+				requireMatchesOutputSchema(t, resp.StructuredContent)
+			}
 		})
 	}
+}
+
+func requireMatchesOutputSchema(t *testing.T, structured any) {
+	t.Helper()
+	require.NotNil(t, structured, "structuredContent is missing")
+	schemaDoc, err := jsonschemav6.UnmarshalJSON(bytes.NewReader(regionAvailabilityOut.RawSchema()))
+	require.NoError(t, err)
+	compiler := jsonschemav6.NewCompiler()
+	require.NoError(t, compiler.AddResource("schema.json", schemaDoc))
+	schema, err := compiler.Compile("schema.json")
+	require.NoError(t, err)
+	encoded, err := json.Marshal(structured)
+	require.NoError(t, err)
+	doc, err := jsonschemav6.UnmarshalJSON(bytes.NewReader(encoded))
+	require.NoError(t, err)
+	require.NoError(t, schema.Validate(doc))
+}
+
+func TestRegionAvailabilityStructuredContent(t *testing.T) {
+	a := loadTestAvailability(t)
+	call := func(args map[string]any) RegionAvailabilityResult {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		mock := NewMockDocsService(ctrl)
+		mock.EXPECT().GetAvailability().Return(a, nil)
+		resp, err := setupDocsToolWithMock(mock).regionAvailability(t.Context(), mcp.CallToolRequest{
+			Params: mcp.CallToolParams{Arguments: args},
+		})
+		require.NoError(t, err)
+		encoded, err := json.Marshal(resp.StructuredContent)
+		require.NoError(t, err)
+		var result RegionAvailabilityResult
+		require.NoError(t, json.Unmarshal(encoded, &result))
+		return result
+	}
+
+	// A region query narrows each row to the locations it covers.
+	result := call(map[string]any{"Product": "droplet basic", "Location": "nyc"})
+	require.Equal(t, []string{"nyc", "nyc1", "nyc2", "nyc3"}, result.Covers)
+	require.Len(t, result.Rows, 1)
+	require.Equal(t, "droplets/basic", result.Rows[0].ID)
+	require.Len(t, result.Rows[0].Locations, 2)
+	require.Equal(t, "Maintained by hand. A location the row does not list may still be offered.", result.Provenance["curated"])
+
+	// Rows that do not list the location come back with their provenance.
+	result = call(map[string]any{"Product": "kubernetes", "Location": "atl1"})
+	require.Empty(t, result.Rows)
+	require.Equal(t, []UnlistedRow{{ID: "kubernetes/doks-clusters", Provenance: "api_checked"}}, result.Unlisted)
+
+	// No arguments lists every row without locations.
+	result = call(map[string]any{})
+	require.Len(t, result.Products, 6)
+	require.Empty(t, result.Rows)
+	require.Equal(t, "https://docs.digitalocean.com/facts/v1/availability.json", result.Data)
 }
 
 func TestRegionAvailabilityLoadError(t *testing.T) {

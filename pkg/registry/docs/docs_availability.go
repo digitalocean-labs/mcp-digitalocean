@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"mcp-digitalocean/pkg/registry/common"
+
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -68,6 +70,40 @@ type AvailabilityPlaces struct {
 		Slug string `json:"slug"`
 	} `json:"paperspace"`
 }
+
+// RegionAvailabilityResult is docs-region-availability's structuredContent.
+// Rows are the matching rows that list the location (all matching rows when
+// no Location is given), with their locations narrowed to the ones the
+// Location covers. Unlisted names matching rows that do not list it.
+// Provenance holds the published definition of every provenance key used.
+type RegionAvailabilityResult struct {
+	Product       string            `json:"product,omitempty"`
+	Location      string            `json:"location,omitempty"`
+	Covers        []string          `json:"covers,omitempty" jsonschema:"description=Location slugs the Location query covers: a region and its datacenters, or a datacenter and its region"`
+	Rows          []AvailabilityRow `json:"rows,omitempty"`
+	Unlisted      []UnlistedRow     `json:"unlisted,omitempty"`
+	Products      []ProductRef      `json:"products,omitempty" jsonschema:"description=Every product and plan, returned when the call has no arguments"`
+	Provenance    map[string]string `json:"provenance,omitempty"`
+	Statuses      map[string]string `json:"statuses,omitempty"`
+	Source        string            `json:"source"`
+	Data          string            `json:"data"`
+	SchemaVersion string            `json:"schema_version"`
+}
+
+// UnlistedRow is a matching row that does not list the queried location.
+type UnlistedRow struct {
+	ID         string `json:"id"`
+	Provenance string `json:"provenance"`
+}
+
+// ProductRef names one row for the no-argument listing.
+type ProductRef struct {
+	ID         string `json:"id"`
+	GroupTitle string `json:"group_title"`
+	Plan       string `json:"plan"`
+}
+
+var regionAvailabilityOut = common.NewObjectOutput[RegionAvailabilityResult]()
 
 func checkFactsSchema(name, version string) error {
 	major, _, _ := strings.Cut(version, ".")
@@ -275,7 +311,11 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 			fmt.Fprintf(&sb, "- %s: %s\n", group, strings.Join(ids[group], ", "))
 		}
 		fmt.Fprintf(&sb, "\nSource: %s\n", a.Source)
-		return mcp.NewToolResultText(sb.String()), nil
+		result := newRegionAvailabilityResult(a, "", "", nil)
+		for _, row := range a.Rows {
+			result.Products = append(result.Products, ProductRef{ID: row.ID, GroupTitle: row.GroupTitle, Plan: row.Plan})
+		}
+		return regionAvailabilityOut.ResultWithText(sb.String(), result)
 	}
 
 	var covered map[string]bool
@@ -294,7 +334,8 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		}
 	}
 	if len(matched) == 0 {
-		return mcp.NewToolResultText(fmt.Sprintf("No products or plans match %q. Call docs-region-availability with no arguments to list them.", product)), nil
+		text := fmt.Sprintf("No products or plans match %q. Call docs-region-availability with no arguments to list them.", product)
+		return regionAvailabilityOut.ResultWithText(text, newRegionAvailabilityResult(a, product, location, covered))
 	}
 
 	var listed, unlisted []AvailabilityRow
@@ -306,6 +347,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		}
 	}
 
+	result := newRegionAvailabilityResult(a, product, location, covered)
 	var sb strings.Builder
 	used := make(map[string]bool)
 	switch {
@@ -319,6 +361,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	for _, row := range listed {
 		writeAvailabilityRow(&sb, a, row, covered)
 		used[row.Provenance] = true
+		result.Rows = append(result.Rows, narrowRow(row, covered))
 	}
 
 	if len(unlisted) > 0 {
@@ -326,6 +369,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		for _, row := range unlisted {
 			byProvenance[row.Provenance] = append(byProvenance[row.Provenance], row.ID)
 			used[row.Provenance] = true
+			result.Unlisted = append(result.Unlisted, UnlistedRow{ID: row.ID, Provenance: row.Provenance})
 		}
 		keys := make([]string, 0, len(byProvenance))
 		for key := range byProvenance {
@@ -341,5 +385,41 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	}
 
 	writeProvenance(&sb, a, used)
-	return mcp.NewToolResultText(sb.String()), nil
+	result.Provenance = make(map[string]string, len(used))
+	for key := range used {
+		result.Provenance[key] = a.Provenance[key]
+	}
+	return regionAvailabilityOut.ResultWithText(sb.String(), result)
+}
+
+func newRegionAvailabilityResult(a *Availability, product, location string, covered map[string]bool) RegionAvailabilityResult {
+	result := RegionAvailabilityResult{
+		Product:       product,
+		Location:      strings.ToLower(location),
+		Statuses:      a.Statuses,
+		Source:        a.Source,
+		Data:          docsBase + availabilityPath,
+		SchemaVersion: a.SchemaVersion,
+	}
+	for slug := range covered {
+		result.Covers = append(result.Covers, slug)
+	}
+	sort.Strings(result.Covers)
+	return result
+}
+
+// narrowRow copies row with only the locations covered lists, or all of them
+// when covered is nil.
+func narrowRow(row AvailabilityRow, covered map[string]bool) AvailabilityRow {
+	if covered == nil {
+		return row
+	}
+	narrowed := row
+	narrowed.Locations = nil
+	for _, loc := range row.Locations {
+		if covered[loc.Location] {
+			narrowed.Locations = append(narrowed.Locations, loc)
+		}
+	}
+	return narrowed
 }

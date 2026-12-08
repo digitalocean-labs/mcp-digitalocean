@@ -483,6 +483,7 @@ func (d *DocsTool) Tools() []server.ServerTool {
 				"docs-region-availability",
 				common.WithHints(common.HintsRead),
 				common.WithRisk(common.RiskLow),
+				regionAvailabilityOut.Schema(),
 				mcp.WithDescription("Look up where DigitalOcean products and plans are offered, by datacenter, region, or Paperspace datacenter, from the data behind the docs Regional Availability page. Pass Product to see every location a product or plan lists, Location to see what a location offers, or both to check one product in one place. Each row has a provenance that says how it is maintained and what an unlisted location means; the response quotes those definitions. Call with no arguments to list the products and plans."),
 				mcp.WithString("Product", mcp.Description("Product or plan to look up, matched against product and plan names (e.g., \"gpu droplets\", \"h100\", \"postgresql\", \"kubernetes\", \"spaces cold storage\"). Omit to cover every product.")),
 				mcp.WithString("Location", mcp.Description("Datacenter slug (e.g., \"nyc3\"), region slug (e.g., \"nyc\", which covers its datacenters), or Paperspace datacenter slug (e.g., \"ny2\"). Omit to list every location.")),

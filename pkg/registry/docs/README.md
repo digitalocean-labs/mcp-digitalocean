@@ -46,6 +46,7 @@ Read-only tools for querying DigitalOcean's public documentation. No authenticat
   **Arguments:**
     - `Product` (string, optional): Product or plan name to match (e.g., `"gpu droplets"`, `"h100"`, `"postgresql"`). Every word must appear in the row's product, plan, or id.
     - `Location` (string, optional): Datacenter (`"nyc3"`), region (`"nyc"`, which covers its datacenters), or Paperspace datacenter (`"ny2"`). A datacenter also matches rows that are listed by region. When set, rows that do not list the location are named under their provenance.
+  Returns markdown text plus `structuredContent` with a declared output schema: the matching rows (locations narrowed to the ones the query covers), unlisted rows with their provenance, the provenance definitions used, and the source and data URLs.
 
 ---
 
