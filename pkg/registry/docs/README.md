@@ -44,7 +44,7 @@ Read-only tools for querying DigitalOcean's public documentation. No authenticat
 - **docs-region-availability**
   Look up where products and plans are offered, by datacenter, region, or Paperspace datacenter, from the data behind the docs [Regional Availability](https://docs.digitalocean.com/platform/regional-availability/) page. Each row carries a provenance (`curated`, `api_checked`, `api_add_only`, or any value the docs add later), and the response quotes the published definition of each provenance it uses, including what an unlisted location means. With no arguments, lists every product and plan.
   **Arguments:**
-    - `Product` (string, optional): Product or plan name to match (e.g., `"gpu droplets"`, `"h100"`, `"postgresql"`). Every word must appear in the row's product, plan, or id.
+    - `Product` (string, optional): Product or plan name to match (e.g., `"gpu droplets"`, `"h100"`, `"postgresql"`). Each word must appear inside a word of the row's group, title, plan, or id, so `postgres` matches PostgreSQL and `h100` matches NVIDIA H100. A `Product` with no letters or digits matches nothing.
     - `Location` (string, optional): Datacenter (`"nyc3"`), region (`"nyc"`, which covers its datacenters), or Paperspace datacenter (`"ny2"`). A datacenter also matches rows that are listed by region. When set, rows that do not list the location are named under their provenance.
   Returns markdown text plus `structuredContent` with a declared output schema: the matching rows (locations narrowed to the ones the query covers), unlisted rows with their provenance, the provenance definitions used, and the source and data URLs.
 

@@ -84,6 +84,9 @@ func TestGetAvailability(t *testing.T) {
 		"locations v2":    {testAvailabilityJSON, strings.Replace(testLocationsJSON, `"1.0"`, `"2.0"`, 1), "this server reads 1.x"},
 		"bad json":        {"{", testLocationsJSON, "failed to parse"},
 		"no locations":    {testAvailabilityJSON, "", "failed to parse"},
+		"rows null":       {strings.Replace(testAvailabilityJSON, `"rows": [`, `"rows": null, "x": [`, 1), testLocationsJSON, "has no rows"},
+		"rows empty":      {`{"schema_version": "1.0", "rows": []}`, testLocationsJSON, "has no rows"},
+		"locations empty": {testAvailabilityJSON, `{"schema_version": "1.0"}`, "has no locations"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := newHandlerClient(factsHandler(tc.availability, tc.locations)).GetAvailability()
@@ -163,6 +166,12 @@ func TestRegionAvailability(t *testing.T) {
 			contains:    []string{`"mars1" is not a published DigitalOcean location`, "regions: nyc, tor, atl"},
 		},
 		{
+			name:     "punctuation-only product matches nothing",
+			args:     map[string]any{"Product": "+", "Location": "tor1"},
+			contains: []string{`No products or plans match "+"`},
+			excludes: []string{"kubernetes/doks-clusters"},
+		},
+		{
 			name:     "no product match",
 			args:     map[string]any{"Product": "quantum"},
 			contains: []string{`No products or plans match "quantum"`},
@@ -240,6 +249,10 @@ func TestRegionAvailabilityStructuredContent(t *testing.T) {
 	result = call(map[string]any{"Product": "kubernetes", "Location": "atl1"})
 	require.Empty(t, result.Rows)
 	require.Equal(t, []UnlistedRow{{ID: "kubernetes/doks-clusters", Provenance: "api_checked"}}, result.Unlisted)
+
+	// A provenance key the file doesn't define gets the same placeholder as the text.
+	result = call(map[string]any{"Product": "postgres"})
+	require.Equal(t, "No definition in the published file.", result.Provenance["future_key"])
 
 	// No arguments lists every row without locations.
 	result = call(map[string]any{})

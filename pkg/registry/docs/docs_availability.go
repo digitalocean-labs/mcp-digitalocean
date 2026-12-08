@@ -127,6 +127,11 @@ func (d *DocsClient) GetAvailability() (*Availability, error) {
 	if err := checkFactsSchema(availabilityPath, availability.SchemaVersion); err != nil {
 		return nil, err
 	}
+	// An empty file is a broken publish, not an answer: reporting "no match"
+	// would tell an agent that a product is offered nowhere.
+	if len(availability.Rows) == 0 {
+		return nil, fmt.Errorf("%s has no rows", availabilityPath)
+	}
 
 	body, err = d.fetch(docsBase + locationsPath)
 	if err != nil {
@@ -138,6 +143,9 @@ func (d *DocsClient) GetAvailability() (*Availability, error) {
 	}
 	if err := checkFactsSchema(locationsPath, places.SchemaVersion); err != nil {
 		return nil, err
+	}
+	if len(places.Datacenters) == 0 && len(places.Regions) == 0 && len(places.Paperspace) == 0 {
+		return nil, fmt.Errorf("%s has no locations", locationsPath)
 	}
 	availability.Locations = &places
 	return &availability, nil
@@ -265,6 +273,16 @@ func listsAny(row AvailabilityRow, covered map[string]bool) bool {
 
 // writeProvenance quotes the file's own definition of each provenance key the
 // response used, so the agent reads absence the way the docs define it.
+// provenanceDefinition is the file's definition of key, or a placeholder that
+// says the file has none. Text and structuredContent both use it, so an
+// undefined key never reads as an empty, caveat-free definition.
+func provenanceDefinition(a *Availability, key string) string {
+	if text := a.Provenance[key]; text != "" {
+		return text
+	}
+	return "No definition in the published file."
+}
+
 func writeProvenance(sb *strings.Builder, a *Availability, used map[string]bool) {
 	keys := make([]string, 0, len(used))
 	for key := range used {
@@ -273,11 +291,7 @@ func writeProvenance(sb *strings.Builder, a *Availability, used map[string]bool)
 	sort.Strings(keys)
 	sb.WriteString("## Provenance\n\n")
 	for _, key := range keys {
-		text := a.Provenance[key]
-		if text == "" {
-			text = "No definition in the published file."
-		}
-		fmt.Fprintf(sb, "- %s: %s\n", key, cleanInline(text))
+		fmt.Fprintf(sb, "- %s: %s\n", key, cleanInline(provenanceDefinition(a, key)))
 	}
 	fmt.Fprintf(sb, "\nSource: %s (data: %s%s, schema %s)\n", a.Source, docsBase, availabilityPath, a.SchemaVersion)
 }
@@ -329,7 +343,9 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	terms := normalizeTerms(product)
 	var matched []AvailabilityRow
 	for _, row := range a.Rows {
-		if len(terms) == 0 || rowMatchesProduct(row, terms) {
+		// A Product with no letters or digits ("+", "???") has no terms;
+		// it must match nothing rather than every row.
+		if product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms)) {
 			matched = append(matched, row)
 		}
 	}
@@ -387,7 +403,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	writeProvenance(&sb, a, used)
 	result.Provenance = make(map[string]string, len(used))
 	for key := range used {
-		result.Provenance[key] = a.Provenance[key]
+		result.Provenance[key] = provenanceDefinition(a, key)
 	}
 	return regionAvailabilityOut.ResultWithText(sb.String(), result)
 }
