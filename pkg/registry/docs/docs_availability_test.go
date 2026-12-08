@@ -1,0 +1,202 @@
+package docs
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+)
+
+const testAvailabilityJSON = `{
+  "schema_version": "1.0",
+  "description": "Where each product and plan is offered.",
+  "source": "https://docs.digitalocean.com/platform/regional-availability/",
+  "provenance": {
+    "api_add_only": "Added when the API shows capacity, removed only by hand.",
+    "api_checked": "Compared with the public API every day.",
+    "curated": "Maintained by hand. A location the row does not list may still be offered.",
+    "api_sold": "Sold here; capacity varies."
+  },
+  "statuses": {"full": "Available", "limited": "Limited availability", "none": "No capacity", "soon": "Coming soon"},
+  "rows": [
+    {"id": "droplets/basic", "group": "droplets", "group_title": "Droplet Plans", "plan": "Basic", "location_type": "datacenters", "provenance": "curated",
+     "locations": [{"location": "nyc1", "status": "full"}, {"location": "nyc3", "status": "full"}, {"location": "atl1", "status": "limited", "note": "Only Premium CPUs are available."}]},
+    {"id": "gpu-droplets/nvidia-h100", "group": "gpu-droplets", "group_title": "GPU Droplet Plans", "plan": "NVIDIA H100", "location_type": "datacenters", "provenance": "api_add_only",
+     "locations": [{"location": "nyc2", "status": "full"}, {"location": "tor1", "status": "none"}]},
+    {"id": "kubernetes/doks-clusters", "group": "kubernetes", "group_title": "Kubernetes", "plan": "DOKS Clusters", "location_type": "datacenters", "provenance": "api_checked",
+     "locations": [{"location": "nyc1", "status": "full"}, {"location": "tor1", "status": "full"}]},
+    {"id": "load-balancers/global", "group": "load-balancers", "group_title": "Load Balancers", "plan": "Global", "location_type": "regions", "provenance": "curated",
+     "locations": [{"location": "nyc", "status": "full"}]},
+    {"id": "spot-gpu-droplets/nvidia-b300", "group": "spot-gpu-droplets", "group_title": "Spot GPU Droplet Plans", "plan": "NVIDIA B300", "location_type": "datacenters", "provenance": "api_sold",
+     "locations": [{"location": "atl1", "status": "full"}]},
+    {"id": "databases/postgresql", "group": "databases", "group_title": "Managed Databases", "plan": "PostgreSQL", "location_type": "datacenters", "provenance": "future_key",
+     "locations": [{"location": "tor1", "status": "full"}]}
+  ]
+}`
+
+const testLocationsJSON = `{
+  "schema_version": "1.0",
+  "datacenters": [
+    {"slug": "nyc1", "city": "New York", "region": "nyc"}, {"slug": "nyc2", "city": "New York", "region": "nyc"},
+    {"slug": "nyc3", "city": "New York", "region": "nyc"}, {"slug": "tor1", "city": "Toronto", "region": "tor"},
+    {"slug": "atl1", "city": "Atlanta", "region": "atl"}
+  ],
+  "regions": [{"slug": "nyc", "datacenters": ["nyc1", "nyc2", "nyc3"]}, {"slug": "tor", "datacenters": ["tor1"]}, {"slug": "atl", "datacenters": ["atl1"]}],
+  "paperspace": [{"slug": "ny2"}]
+}`
+
+func factsHandler(availability, locations string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case availabilityPath:
+			_, _ = w.Write([]byte(availability))
+		case locationsPath:
+			_, _ = w.Write([]byte(locations))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func loadTestAvailability(t *testing.T) *Availability {
+	t.Helper()
+	a, err := newHandlerClient(factsHandler(testAvailabilityJSON, testLocationsJSON)).GetAvailability()
+	require.NoError(t, err)
+	return a
+}
+
+func TestGetAvailability(t *testing.T) {
+	a := loadTestAvailability(t)
+	require.Len(t, a.Rows, 6)
+	require.Equal(t, "api_add_only", a.Rows[1].Provenance)
+	require.Equal(t, "Only Premium CPUs are available.", a.Rows[0].Locations[2].Note)
+	require.Len(t, a.Locations.Regions, 3)
+
+	for name, tc := range map[string]struct{ availability, locations, wantErr string }{
+		"availability v2": {strings.Replace(testAvailabilityJSON, `"1.0"`, `"2.0"`, 1), testLocationsJSON, "this server reads 1.x"},
+		"locations v2":    {testAvailabilityJSON, strings.Replace(testLocationsJSON, `"1.0"`, `"2.0"`, 1), "this server reads 1.x"},
+		"bad json":        {"{", testLocationsJSON, "failed to parse"},
+		"no locations":    {testAvailabilityJSON, "", "failed to parse"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := newHandlerClient(factsHandler(tc.availability, tc.locations)).GetAvailability()
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
+func TestRegionAvailability(t *testing.T) {
+	a := loadTestAvailability(t)
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		expectError bool
+		contains    []string
+		excludes    []string
+	}{
+		{
+			name:     "no arguments lists rows",
+			args:     map[string]any{},
+			contains: []string{"covers 6 products and plans", "- GPU Droplet Plans: gpu-droplets/nvidia-h100"},
+		},
+		{
+			name: "product shows every location and quotes provenance",
+			args: map[string]any{"Product": "h100"},
+			contains: []string{
+				"### GPU Droplet Plans: NVIDIA H100", "provenance: api_add_only",
+				"- Available: nyc2", "- No capacity: tor1",
+				"- api_add_only: Added when the API shows capacity, removed only by hand.",
+			},
+			excludes: []string{"curated:", "Not listed"},
+		},
+		{
+			name:     "note gets its own line",
+			args:     map[string]any{"Product": "droplet basic"},
+			contains: []string{"- Available: nyc1, nyc3", "- atl1: Limited availability. Only Premium CPUs are available."},
+		},
+		{
+			name:     "region covers its datacenters and region-listed rows",
+			args:     map[string]any{"Location": "NYC"},
+			contains: []string{"droplets/basic", "gpu-droplets/nvidia-h100", "kubernetes/doks-clusters", "load-balancers/global", "## Not listed in nyc"},
+			excludes: []string{"- atl1", "- No capacity: tor1"},
+		},
+		{
+			name:     "datacenter matches a row listed by its region",
+			args:     map[string]any{"Product": "global load", "Location": "nyc3"},
+			contains: []string{"(1 of 1 matching rows list it)", "- Available: nyc"},
+		},
+		{
+			name: "unlisted rows grouped by provenance with definitions",
+			args: map[string]any{"Product": "kubernetes", "Location": "atl1"},
+			contains: []string{
+				"(0 of 1 matching rows list it)", "## Not listed in atl1", "- api_checked: kubernetes/doks-clusters",
+				"- api_checked: Compared with the public API every day.",
+			},
+		},
+		{
+			name:     "new provenance key passes through with the file's definition",
+			args:     map[string]any{"Product": "spot"},
+			contains: []string{"provenance: api_sold", "- api_sold: Sold here; capacity varies."},
+		},
+		{
+			name:     "provenance key the file does not define",
+			args:     map[string]any{"Product": "postgres"},
+			contains: []string{"provenance: future_key", "- future_key: No definition in the published file."},
+		},
+		{
+			name:     "paperspace datacenter is a known location",
+			args:     map[string]any{"Location": "ny2"},
+			contains: []string{"(0 of 6 rows)"},
+		},
+		{
+			name:        "unknown location",
+			args:        map[string]any{"Location": "mars1"},
+			expectError: true,
+			contains:    []string{`"mars1" is not a published DigitalOcean location`, "regions: nyc, tor, atl"},
+		},
+		{
+			name:     "no product match",
+			args:     map[string]any{"Product": "quantum"},
+			contains: []string{`No products or plans match "quantum"`},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mock := NewMockDocsService(ctrl)
+			mock.EXPECT().GetAvailability().Return(a, nil)
+
+			resp, err := setupDocsToolWithMock(mock).regionAvailability(t.Context(), mcp.CallToolRequest{
+				Params: mcp.CallToolParams{Arguments: tc.args},
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+			text := resp.Content[0].(mcp.TextContent).Text
+			for _, want := range tc.contains {
+				require.Contains(t, text, want)
+			}
+			for _, unwanted := range tc.excludes {
+				require.NotContains(t, text, unwanted)
+			}
+		})
+	}
+}
+
+func TestRegionAvailabilityLoadError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := NewMockDocsService(ctrl)
+	mock.EXPECT().GetAvailability().Return(nil, errors.New("HTTP 503"))
+
+	resp, err := setupDocsToolWithMock(mock).regionAvailability(t.Context(), mcp.CallToolRequest{
+		Params: mcp.CallToolParams{Arguments: map[string]any{"Product": "droplets"}},
+	})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content[0].(mcp.TextContent).Text, "failed to load regional availability")
+}

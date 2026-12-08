@@ -41,6 +41,12 @@ Read-only tools for querying DigitalOcean's public documentation. No authenticat
   **Arguments:**
     - `URL` (string, required): Full URL or path of the docs page to extract links from
 
+- **docs-region-availability**
+  Look up where products and plans are offered, by datacenter, region, or Paperspace datacenter, from the data behind the docs [Regional Availability](https://docs.digitalocean.com/platform/regional-availability/) page. Each row carries a provenance (`curated`, `api_checked`, `api_add_only`, or any value the docs add later), and the response quotes the published definition of each provenance it uses, including what an unlisted location means. With no arguments, lists every product and plan.
+  **Arguments:**
+    - `Product` (string, optional): Product or plan name to match (e.g., `"gpu droplets"`, `"h100"`, `"postgresql"`). Every word must appear in the row's product, plan, or id.
+    - `Location` (string, optional): Datacenter (`"nyc3"`), region (`"nyc"`, which covers its datacenters), or Paperspace datacenter (`"ny2"`). A datacenter also matches rows that are listed by region. When set, rows that do not list the location are named under their provenance.
+
 ---
 
 ## How It Works
@@ -55,6 +61,7 @@ Read-only tools for querying DigitalOcean's public documentation. No authenticat
 - Uses `markdown_url` from the cached page index when available, including the last good index during refresh failures. Falls back to the `index.html.md` endpoint and then the original page URL without loading the index for a page read; only `docs.digitalocean.com` URLs are fetched. All requests and redirects must stay on the HTTPS `docs.digitalocean.com` origin. Each HTTP request has a 15 s timeout; oversized bodies are rejected even without a reliable `Content-Length` (10 MB accepted-body cap). Page windows do not bypass this response cap.
 - Control Panel, pricing and signup links in page prose carry `utm_source=docs-agent&utm_medium=mcp`, so a person who follows a link an agent passed on is attributed at signup. The site's markdown mirrors tag the same links with `utm_medium=md`; served pages retag those as `mcp`. Code, console API and OAuth paths, and links tagged by another source are left unchanged.
 - In-memory caching (30 min for pages, 1 hour for indexes); concurrent cold loads of the index share one fetch
+- `docs-region-availability` reads `docs.digitalocean.com/facts/v1/availability.json` and `/facts/v1/locations.json`, cached like pages (30 min). The docs site keeps additive changes in `/facts/v1/` and publishes breaking ones under a new path, so the tool accepts any `1.x` `schema_version` and refuses other majors rather than misread them. Provenance keys and their definitions pass through unchanged; the tool does not interpret them.
 - Supports common service name aliases (e.g., "k8s" → "kubernetes", "gpu" → "bare-metal-gpus")
 - When the docs service is enabled, the server's `initialize` response carries instructions noting that prior knowledge of DigitalOcean products may be out of date and pointing to these tools. MCP clients load server instructions into the model's context at connect time.
 
@@ -134,6 +141,12 @@ Usage logs carry a `search_client_id` when `DOCS_SEARCH_CLIENT_ID_SECRET` is set
   Tool: `docs-get-related`
   Arguments:
     - `URL`: `"/products/app-platform/how-to/manage-domains/"`
+
+- **Check where a plan is offered:**
+  Tool: `docs-region-availability`
+  Arguments:
+    - `Product`: `"h100"`
+    - `Location`: `"tor1"`
 
 ---
 

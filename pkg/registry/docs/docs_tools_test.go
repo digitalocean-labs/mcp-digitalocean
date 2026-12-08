@@ -477,7 +477,7 @@ func TestDocsTool_Tools(t *testing.T) {
 	tool := NewDocsTool()
 	tools := tool.Tools()
 
-	require.Len(t, tools, 6)
+	require.Len(t, tools, 7)
 
 	toolNames := make([]string, len(tools))
 	for i, st := range tools {
@@ -490,6 +490,7 @@ func TestDocsTool_Tools(t *testing.T) {
 	require.Contains(t, toolNames, "docs-get-quickstart")
 	require.Contains(t, toolNames, "docs-troubleshoot")
 	require.Contains(t, toolNames, "docs-get-related")
+	require.Contains(t, toolNames, "docs-region-availability")
 
 	for _, st := range tools {
 		require.NotNil(t, st.Handler, "tool %s should have a handler", st.Tool.Name)
