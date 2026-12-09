@@ -27,19 +27,7 @@ func NewSizesTool(client func(ctx context.Context) (*godo.Client, error)) *Sizes
 
 // listSizes lists all available droplet sizes with pagination support.
 func (s *SizesTool) listSizes(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	page, ok := req.GetArguments()["Page"].(float64)
-	if !ok {
-		page = defaultSizesPage
-	}
-	perPage, ok := req.GetArguments()["PerPage"].(float64)
-	if !ok {
-		perPage = defaultSizesPageSize
-	}
-
-	opt := &godo.ListOptions{
-		Page:    int(page),
-		PerPage: int(perPage),
-	}
+	opt := paginationOpts(req.GetArguments(), defaultSizesPage, defaultSizesPageSize)
 
 	client, err := s.client(ctx)
 	if err != nil {
@@ -71,7 +59,7 @@ func (s *SizesTool) Tools() []server.ServerTool {
 				sizeSummariesOut.Schema(),
 				mcp.WithDescription("List all available droplet sizes. Supports pagination."),
 				mcp.WithNumber("Page", mcp.DefaultNumber(defaultSizesPage), mcp.Description("Page number")),
-				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultSizesPageSize), mcp.Description("Items per page")),
+				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultSizesPageSize), mcp.Description("Items per page (max 200)")),
 			),
 		},
 	}

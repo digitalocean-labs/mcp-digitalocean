@@ -26,14 +26,17 @@ func NewDropletActionsTool(client func(ctx context.Context) (*godo.Client, error
 
 // rebootDroplet reboots a droplet
 func (da *DropletActionsTool) rebootDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Reboot(ctx, int(dropletID))
+	action, _, err := client.DropletActions.Reboot(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -43,14 +46,17 @@ func (da *DropletActionsTool) rebootDroplet(ctx context.Context, req mcp.CallToo
 
 // passwordResetDroplet resets the password for a droplet
 func (da *DropletActionsTool) passwordResetDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.PasswordReset(ctx, int(dropletID))
+	action, _, err := client.DropletActions.PasswordReset(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -60,15 +66,22 @@ func (da *DropletActionsTool) passwordResetDroplet(ctx context.Context, req mcp.
 
 // RebuildByImageSlugDroplet rebuilds a droplet using an image slug
 func (da *DropletActionsTool) rebuildByImageSlugDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	imageSlug := req.GetArguments()["ImageSlug"].(string)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	imageSlug, err := requiredString(args, "ImageSlug")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.RebuildByImageSlug(ctx, int(dropletID), imageSlug)
+	action, _, err := client.DropletActions.RebuildByImageSlug(ctx, dropletID, imageSlug)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -78,7 +91,10 @@ func (da *DropletActionsTool) rebuildByImageSlugDroplet(ctx context.Context, req
 
 // powerCycleByTag power cycles droplets by tag
 func (da *DropletActionsTool) powerCycleByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -95,7 +111,10 @@ func (da *DropletActionsTool) powerCycleByTag(ctx context.Context, req mcp.CallT
 
 // powerOnByTag powers on droplets by tag
 func (da *DropletActionsTool) powerOnByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -112,7 +131,10 @@ func (da *DropletActionsTool) powerOnByTag(ctx context.Context, req mcp.CallTool
 
 // powerOffByTag powers off droplets by tag
 func (da *DropletActionsTool) powerOffByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -129,7 +151,10 @@ func (da *DropletActionsTool) powerOffByTag(ctx context.Context, req mcp.CallToo
 
 // shutdownByTag shuts down droplets by tag
 func (da *DropletActionsTool) shutdownByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -146,7 +171,10 @@ func (da *DropletActionsTool) shutdownByTag(ctx context.Context, req mcp.CallToo
 
 // enableBackupsByTag enables backups on droplets by tag
 func (da *DropletActionsTool) enableBackupsByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -163,7 +191,10 @@ func (da *DropletActionsTool) enableBackupsByTag(ctx context.Context, req mcp.Ca
 
 // disableBackupsByTag disables backups on droplets by tag
 func (da *DropletActionsTool) disableBackupsByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -180,8 +211,15 @@ func (da *DropletActionsTool) disableBackupsByTag(ctx context.Context, req mcp.C
 
 // snapshotByTag takes a snapshot of droplets by tag
 func (da *DropletActionsTool) snapshotByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
-	name := req.GetArguments()["Name"].(string)
+	args := req.GetArguments()
+	tag, err := requiredString(args, "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	name, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -198,7 +236,10 @@ func (da *DropletActionsTool) snapshotByTag(ctx context.Context, req mcp.CallToo
 
 // enableIPv6ByTag enables IPv6 on droplets by tag
 func (da *DropletActionsTool) enableIPv6ByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -215,7 +256,10 @@ func (da *DropletActionsTool) enableIPv6ByTag(ctx context.Context, req mcp.CallT
 
 // enablePrivateNetworkingByTag enables private networking on droplets by tag
 func (da *DropletActionsTool) enablePrivateNetworkingByTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	tag := req.GetArguments()["Tag"].(string)
+	tag, err := requiredString(req.GetArguments(), "Tag")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
@@ -232,14 +276,17 @@ func (da *DropletActionsTool) enablePrivateNetworkingByTag(ctx context.Context, 
 
 // powerCycleDroplet power cycles a droplet
 func (da *DropletActionsTool) powerCycleDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.PowerCycle(ctx, int(dropletID))
+	action, _, err := client.DropletActions.PowerCycle(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -249,14 +296,17 @@ func (da *DropletActionsTool) powerCycleDroplet(ctx context.Context, req mcp.Cal
 
 // powerOnDroplet powers on a droplet
 func (da *DropletActionsTool) powerOnDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.PowerOn(ctx, int(dropletID))
+	action, _, err := client.DropletActions.PowerOn(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -266,14 +316,17 @@ func (da *DropletActionsTool) powerOnDroplet(ctx context.Context, req mcp.CallTo
 
 // powerOffDroplet powers off a droplet
 func (da *DropletActionsTool) powerOffDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.PowerOff(ctx, int(dropletID))
+	action, _, err := client.DropletActions.PowerOff(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -283,14 +336,17 @@ func (da *DropletActionsTool) powerOffDroplet(ctx context.Context, req mcp.CallT
 
 // shutdownDroplet shuts down a droplet
 func (da *DropletActionsTool) shutdownDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Shutdown(ctx, int(dropletID))
+	action, _, err := client.DropletActions.Shutdown(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -300,15 +356,22 @@ func (da *DropletActionsTool) shutdownDroplet(ctx context.Context, req mcp.CallT
 
 // restoreDroplet restores a droplet to a backup image
 func (da *DropletActionsTool) restoreDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	imageID := req.GetArguments()["ImageID"].(float64)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	imageID, err := requiredPositiveInt(args, "ImageID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Restore(ctx, int(dropletID), int(imageID))
+	action, _, err := client.DropletActions.Restore(ctx, dropletID, imageID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -318,16 +381,23 @@ func (da *DropletActionsTool) restoreDroplet(ctx context.Context, req mcp.CallTo
 
 // resizeDroplet resizes a droplet
 func (da *DropletActionsTool) resizeDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	size := req.GetArguments()["Size"].(string)
-	resizeDisk, _ := req.GetArguments()["ResizeDisk"].(bool) // Defaults to false
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	size, err := requiredString(args, "Size")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	resizeDisk := boolArg(args, "ResizeDisk")
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Resize(ctx, int(dropletID), size, resizeDisk)
+	action, _, err := client.DropletActions.Resize(ctx, dropletID, size, resizeDisk)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -337,15 +407,22 @@ func (da *DropletActionsTool) resizeDroplet(ctx context.Context, req mcp.CallToo
 
 // rebuildDroplet rebuilds a droplet using a provided image
 func (da *DropletActionsTool) rebuildDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	imageID := req.GetArguments()["ImageID"].(float64)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	imageID, err := requiredPositiveInt(args, "ImageID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.RebuildByImageID(ctx, int(dropletID), int(imageID))
+	action, _, err := client.DropletActions.RebuildByImageID(ctx, dropletID, imageID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -355,15 +432,22 @@ func (da *DropletActionsTool) rebuildDroplet(ctx context.Context, req mcp.CallTo
 
 // renameDroplet renames a droplet
 func (da *DropletActionsTool) renameDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	name := req.GetArguments()["Name"].(string)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	name, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Rename(ctx, int(dropletID), name)
+	action, _, err := client.DropletActions.Rename(ctx, dropletID, name)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -373,15 +457,22 @@ func (da *DropletActionsTool) renameDroplet(ctx context.Context, req mcp.CallToo
 
 // changeKernel changes a droplet's kernel
 func (da *DropletActionsTool) changeKernel(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	kernelID := req.GetArguments()["KernelID"].(float64)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	kernelID, err := requiredPositiveInt(args, "KernelID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.ChangeKernel(ctx, int(dropletID), int(kernelID))
+	action, _, err := client.DropletActions.ChangeKernel(ctx, dropletID, kernelID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -391,14 +482,17 @@ func (da *DropletActionsTool) changeKernel(ctx context.Context, req mcp.CallTool
 
 // enableIPv6 enables IPv6 on a droplet
 func (da *DropletActionsTool) enableIPv6(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.EnableIPv6(ctx, int(dropletID))
+	action, _, err := client.DropletActions.EnableIPv6(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -408,14 +502,17 @@ func (da *DropletActionsTool) enableIPv6(ctx context.Context, req mcp.CallToolRe
 
 // enableBackups enables backups on a droplet
 func (da *DropletActionsTool) enableBackups(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.EnableBackups(ctx, int(dropletID))
+	action, _, err := client.DropletActions.EnableBackups(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -425,14 +522,17 @@ func (da *DropletActionsTool) enableBackups(ctx context.Context, req mcp.CallToo
 
 // disableBackups disables backups on a droplet
 func (da *DropletActionsTool) disableBackups(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
+	dropletID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.DisableBackups(ctx, int(dropletID))
+	action, _, err := client.DropletActions.DisableBackups(ctx, dropletID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -442,15 +542,22 @@ func (da *DropletActionsTool) disableBackups(ctx context.Context, req mcp.CallTo
 
 // snapshotDroplet creates a snapshot of a droplet
 func (da *DropletActionsTool) snapshotDroplet(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	dropletID := req.GetArguments()["ID"].(float64)
-	name := req.GetArguments()["Name"].(string)
+	args := req.GetArguments()
+	dropletID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	name, err := requiredString(args, "Name")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	client, err := da.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.DropletActions.Snapshot(ctx, int(dropletID), name)
+	action, _, err := client.DropletActions.Snapshot(ctx, dropletID, name)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -640,10 +747,10 @@ func (da *DropletActionsTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsToggle),
 				common.WithRisk(common.RiskMedium),
 				actionOut.Schema(),
-				mcp.WithDescription("Resize a droplet"),
+				mcp.WithDescription("Resize a droplet. Setting ResizeDisk to true permanently increases disk size and prevents later downgrading to a smaller disk."),
 				mcp.WithNumber("ID", mcp.Required(), mcp.Description("ID of the droplet to resize")),
 				mcp.WithString("Size", mcp.Required(), mcp.Description("Slug of the new size (e.g., s-1vcpu-1gb)")),
-				mcp.WithBoolean("ResizeDisk", mcp.DefaultBool(false), mcp.Description("Whether to resize the disk")),
+				mcp.WithBoolean("ResizeDisk", mcp.DefaultBool(false), mcp.Description("Whether to permanently resize the disk to match the new size")),
 			),
 		},
 		{

@@ -22,13 +22,14 @@ func NewImageActionsTool(client func(ctx context.Context) (*godo.Client, error))
 
 // transferImage triggers a transfer action for an image to a new region.
 func (ia *ImageActionsTool) transferImage(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	imageID, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ID is required"), nil
+	args := req.GetArguments()
+	imageID, err := requiredPositiveInt(args, "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	region, ok := req.GetArguments()["Region"].(string)
-	if !ok || region == "" {
-		return mcp.NewToolResultError("Region is required"), nil
+	region, err := requiredString(args, "Region")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := ia.client(ctx)
@@ -41,7 +42,7 @@ func (ia *ImageActionsTool) transferImage(ctx context.Context, req mcp.CallToolR
 		"region": region,
 	}
 
-	action, _, err := client.ImageActions.Transfer(ctx, int(imageID), transferRequest)
+	action, _, err := client.ImageActions.Transfer(ctx, imageID, transferRequest)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -51,9 +52,9 @@ func (ia *ImageActionsTool) transferImage(ctx context.Context, req mcp.CallToolR
 
 // convertImageToSnapshot converts a backup into a snapshot.
 func (ia *ImageActionsTool) convertImageToSnapshot(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	imageID, ok := req.GetArguments()["ID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ID is required"), nil
+	imageID, err := requiredPositiveInt(req.GetArguments(), "ID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := ia.client(ctx)
@@ -61,7 +62,7 @@ func (ia *ImageActionsTool) convertImageToSnapshot(ctx context.Context, req mcp.
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.ImageActions.Convert(ctx, int(imageID))
+	action, _, err := client.ImageActions.Convert(ctx, imageID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
@@ -71,13 +72,14 @@ func (ia *ImageActionsTool) convertImageToSnapshot(ctx context.Context, req mcp.
 
 // getImageAction retrieves the status of an image action.
 func (ia *ImageActionsTool) getImageAction(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	imageID, ok := req.GetArguments()["ImageID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ImageID is required"), nil
+	args := req.GetArguments()
+	imageID, err := requiredPositiveInt(args, "ImageID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
-	actionID, ok := req.GetArguments()["ActionID"].(float64)
-	if !ok {
-		return mcp.NewToolResultError("ActionID is required"), nil
+	actionID, err := requiredPositiveInt(args, "ActionID")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	client, err := ia.client(ctx)
@@ -85,7 +87,7 @@ func (ia *ImageActionsTool) getImageAction(ctx context.Context, req mcp.CallTool
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	action, _, err := client.ImageActions.Get(ctx, int(imageID), int(actionID))
+	action, _, err := client.ImageActions.Get(ctx, imageID, actionID)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("api error", err), nil
 	}
