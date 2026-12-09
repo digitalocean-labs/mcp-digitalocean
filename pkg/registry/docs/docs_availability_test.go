@@ -138,7 +138,7 @@ func TestRegionAvailability(t *testing.T) {
 			name:     "region covers its datacenters and region-listed rows",
 			args:     map[string]any{"Location": "NYC"},
 			contains: []string{"droplets/basic", "gpu-droplets/nvidia-h100", "kubernetes/doks-clusters", "load-balancers/global", "## Not listed in nyc"},
-			excludes: []string{"- atl1", "- No capacity: tor1"},
+			excludes: []string{"- atl1", "- No capacity: tor1", "paperspace/machines"},
 		},
 		{
 			name:     "datacenter matches a row listed by its region",
@@ -166,7 +166,8 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "paperspace datacenter is a known location",
 			args:     map[string]any{"Location": "ny2"},
-			contains: []string{"(1 of 10 rows)", "paperspace/machines"},
+			contains: []string{"(1 of 1 rows)", "paperspace/machines"},
+			excludes: []string{"Not listed in ny2", "kubernetes/doks-clusters"},
 		},
 		{
 			name:        "unknown location",
@@ -213,10 +214,15 @@ func TestRegionAvailability(t *testing.T) {
 			contains: []string{`No row matches every word of "block storage", so these are the rows in the volumes group`, "volumes/standard-volumes"},
 		},
 		{
-			name:     "alias inside a longer name",
+			name:     "alias inside a longer name is not used",
 			args:     map[string]any{"Product": "spaces object storage"},
-			contains: []string{"rows in the spaces group", "spaces/spaces-standard-storage"},
-			excludes: []string{"paperspace/machines"},
+			contains: []string{`No products or plans match "spaces object storage"`},
+		},
+		{
+			name:     "rows listed by the other kind of location",
+			args:     map[string]any{"Product": "paperspace machines", "Location": "nyc3"},
+			contains: []string{"listed by Paperspace datacenters, so nyc3 does not apply to them"},
+			excludes: []string{"Not listed"},
 		},
 		{
 			name:     "abbreviation alias",
@@ -354,5 +360,47 @@ func TestRegionAvailabilitySchemaDescriptions(t *testing.T) {
 		"The row lists no locations anywhere",
 	} {
 		require.Contains(t, schema, want)
+	}
+}
+
+func TestRowMatchesProduct(t *testing.T) {
+	row := func(group, title, plan string) AvailabilityRow {
+		return AvailabilityRow{ID: group + "/x", Group: group, GroupTitle: title, Plan: plan}
+	}
+	for _, tc := range []struct {
+		query string
+		row   AvailabilityRow
+		want  bool
+	}{
+		{"gpu", row("bare-metal-gpus", "Product", "Bare Metal GPUs"), true},
+		{"gpus", row("gpu-droplets", "On-Demand Plans", "NVIDIA H100"), true},
+		{"droplets", row("backups", "Droplet Backups", "Weekly"), true},
+		{"nvidia l40", row("gpu-droplets", "On-Demand Plans", "NVIDIA L40S"), true},
+		{"rtx 4000", row("paperspace-gpu-machines", "GPU Machine", "RTX4000"), true},
+		{"rtx4000", row("gpu-droplets", "On-Demand Plans", "NVIDIA RTX 4000 Ada Generation"), true},
+		{"postgres", row("databases", "Database Engine", "PostgreSQL"), true},
+		{"space", row("paperspace", "Paperspace Product", "Machines"), false},
+		{"sql", row("databases", "Database Engine", "PostgreSQL"), false},
+		{"h100 cold", row("gpu-droplets", "On-Demand Plans", "NVIDIA H100"), false},
+	} {
+		require.Equal(t, tc.want, rowMatchesProduct(tc.row, productTerms(tc.query)), tc.query)
+	}
+}
+
+func TestAliasGroups(t *testing.T) {
+	rows := []AvailabilityRow{
+		{Group: "functions"}, {Group: "volumes"}, {Group: "databases"}, {Group: "kubernetes"}, {Group: "backups"}, {Group: "droplets"},
+	}
+	for query, want := range map[string][]string{
+		"block storage":        {"volumes"},
+		"Managed Kubernetes":   {"kubernetes"},
+		"dbaas":                {"databases"},
+		"serverless":           {"functions"},
+		"serverless inference": nil,
+		"database backups":     nil,
+		"droplet snapshots":    nil,
+		"gpu":                  nil,
+	} {
+		require.Equal(t, want, aliasGroups(query, rows), query)
 	}
 }

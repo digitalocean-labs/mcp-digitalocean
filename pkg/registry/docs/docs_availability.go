@@ -178,17 +178,46 @@ func productTerms(product string) []string {
 	return terms
 }
 
-// termMatchesWord matches a whole word, or a prefix of at least four
-// characters, like the docs-search Product filter: "postgres" finds
+// pluralStem drops one trailing "s" from words of four or more letters, so
+// "gpu" and "gpus", "droplet" and "droplets", and "l40" and "l40s" compare
+// equal.
+func pluralStem(word string) string {
+	if len(word) >= 4 && strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
+		return word[:len(word)-1]
+	}
+	return word
+}
+
+// termMatchesWord matches a whole word, the same word with or without a
+// plural "s", or a prefix of at least four characters: "postgres" finds
 // PostgreSQL, but "space" does not find Paperspace.
 func termMatchesWord(term, word string) bool {
-	return word == term || len(term) >= 4 && strings.HasPrefix(word, term)
+	return word == term || pluralStem(word) == pluralStem(term) || len(term) >= 4 && strings.HasPrefix(word, term)
+}
+
+// rowWords is the row's group, group title, plan, and id split into words,
+// plus each pair of neighboring words run together, so a query for
+// "rtx4000" finds "RTX 4000".
+func rowWords(row AvailabilityRow) []string {
+	words := normalizeTerms(strings.Join([]string{row.Group, row.GroupTitle, row.Plan, row.ID}, " "))
+	n := len(words)
+	for i := 0; i+1 < n; i++ {
+		words = append(words, words[i]+words[i+1])
+	}
+	return words
 }
 
 // rowMatchesProduct reports whether every query term matches a word of the
-// row's group, group title, plan, or id.
+// row, or the terms run together do, so "rtx 4000" finds "RTX4000".
 func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
-	words := normalizeTerms(strings.Join([]string{row.Group, row.GroupTitle, row.Plan, row.ID}, " "))
+	words := rowWords(row)
+	if matchesAllTerms(words, terms) {
+		return true
+	}
+	return len(terms) > 1 && matchesAllTerms(words, []string{strings.Join(terms, "")})
+}
+
+func matchesAllTerms(words, terms []string) bool {
 	for _, term := range terms {
 		found := false
 		for _, word := range words {
@@ -206,50 +235,48 @@ func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
 
 // availabilityAliasOverrides replaces serviceAliases entries whose docs URL
 // slug is not the availability group for that name. An empty value skips the
-// alias: "gpu" names several groups, which the word match already finds.
+// alias: "gpu" names several groups (gpu-droplets, its spot and contract
+// plans, and bare-metal-gpus), which the word match already finds.
 var availabilityAliasOverrides = map[string]string{
 	"gpu":          "",
 	"gpu droplets": "gpu-droplets",
 }
 
-// aliasGroups finds the availability groups named by any service alias that
-// appears as whole words in product, such as "block storage" for volumes or
-// "k8s" for kubernetes. It is the fallback when no row matches every word.
+// aliasGroups returns the availability group a service alias names when the
+// whole Product, less filler words, is that alias: "block storage" is
+// volumes and "k8s" is kubernetes. It is the fallback when no row matches
+// every word. A longer name that only contains an alias gets nothing, since
+// "serverless inference" is not Functions and "database backups" is not the
+// database engines.
 func aliasGroups(product string, rows []AvailabilityRow) []string {
-	phrase := " " + strings.Join(normalizeTerms(product), " ") + " "
-	groups := make(map[string]bool)
-	for _, row := range rows {
-		groups[row.Group] = true
-	}
-	found := make(map[string]bool)
+	name := strings.Join(productTerms(product), " ")
 	for alias, slug := range serviceAliases {
+		if strings.Join(productTerms(alias), " ") != name {
+			continue
+		}
 		if override, ok := availabilityAliasOverrides[alias]; ok {
 			slug = override
 		}
-		if slug == "" {
-			continue
-		}
-		if !strings.Contains(phrase, " "+strings.Join(normalizeTerms(alias), " ")+" ") {
-			continue
-		}
 		group := slug[strings.LastIndex(slug, "/")+1:]
-		if groups[group] {
-			found[group] = true
+		for _, row := range rows {
+			if slug != "" && row.Group == group {
+				return []string{group}
+			}
 		}
 	}
-	out := make([]string, 0, len(found))
-	for group := range found {
-		out = append(out, group)
-	}
-	sort.Strings(out)
-	return out
+	return nil
 }
+
+// paperspaceLocationType is the location_type of rows listed by Paperspace
+// datacenter. Paperspace and DigitalOcean slugs never appear on the same
+// row, so a row of one kind says nothing about a location of the other.
+const paperspaceLocationType = "paperspace"
 
 // resolveLocation expands a location query to the slugs it covers: a region
 // slug covers the region and its datacenters, and a datacenter slug covers
 // itself and its region. It returns nil when the slug is not a published
-// location.
-func resolveLocation(places *AvailabilityPlaces, query string) map[string]bool {
+// location, and reports whether the slug is a Paperspace datacenter.
+func resolveLocation(places *AvailabilityPlaces, query string) (map[string]bool, bool) {
 	slug := strings.ToLower(strings.TrimSpace(query))
 	for _, region := range places.Regions {
 		if region.Slug == slug {
@@ -257,22 +284,22 @@ func resolveLocation(places *AvailabilityPlaces, query string) map[string]bool {
 			for _, dc := range region.Datacenters {
 				covered[dc] = true
 			}
-			return covered
+			return covered, false
 		}
 	}
 	for _, dc := range places.Datacenters {
 		if dc.Slug == slug {
 			// Rows listed by region also come back for a datacenter in it. The
 			// text shows the region slug, so the agent sees which matched.
-			return map[string]bool{slug: true, dc.Region: true}
+			return map[string]bool{slug: true, dc.Region: true}, false
 		}
 	}
 	for _, ps := range places.Paperspace {
 		if ps.Slug == slug {
-			return map[string]bool{slug: true}
+			return map[string]bool{slug: true}, true
 		}
 	}
-	return nil
+	return nil, false
 }
 
 func knownLocations(places *AvailabilityPlaces) string {
@@ -408,8 +435,9 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	}
 
 	var covered map[string]bool
+	var paperspace bool
 	if location != "" {
-		covered = resolveLocation(a.Locations, location)
+		covered, paperspace = resolveLocation(a.Locations, location)
 		if covered == nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Location %q is not in the published locations file, which lists only locations open to new resources and leaves out legacy datacenters. Known %s.", location, knownLocations(a.Locations))), nil
 		}
@@ -435,6 +463,25 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 				}
 			}
 		}
+	}
+	if covered != nil && len(matched) > 0 {
+		// Rows listed by the other kind of location can't list this one, so
+		// they are neither listed nor unlisted here.
+		var inScope []AvailabilityRow
+		for _, row := range matched {
+			if (row.LocationType == paperspaceLocationType) == paperspace {
+				inScope = append(inScope, row)
+			}
+		}
+		if len(inScope) == 0 {
+			kind := "DigitalOcean datacenters and regions"
+			if !paperspace {
+				kind = "Paperspace datacenters"
+			}
+			text := fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them. Call again without Location to see where they are offered.", product, kind, strings.ToLower(location))
+			return regionAvailabilityOut.ResultWithText(text, newRegionAvailabilityResult(a, product, location, covered))
+		}
+		matched = inScope
 	}
 	if len(matched) == 0 {
 		text := fmt.Sprintf("No products or plans match %q. The name matched no row, which does not mean the product is unavailable. Call docs-region-availability with no arguments to list every product and plan id.", product)
