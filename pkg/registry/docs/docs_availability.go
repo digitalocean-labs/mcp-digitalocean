@@ -157,10 +157,11 @@ func (d *DocsClient) GetAvailability() (*Availability, error) {
 }
 
 // normalizeTerms lowercases text and splits it on anything that is not a
-// letter or digit, so "GPU Droplets" and "gpu-droplets" compare equal.
+// letter, digit, or "+", so "GPU Droplets" and "gpu-droplets" compare equal
+// and "GPU+" stays a word of its own.
 func normalizeTerms(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+')
 	})
 }
 
@@ -179,62 +180,55 @@ func productTerms(product string) []string {
 	return terms
 }
 
-// pluralStem drops one trailing "s" from an all-letter word of four or more
-// letters, so "gpu" and "gpus" or "droplet" and "droplets" compare equal.
-// Words with digits are model names, where "s" is part of the name: the
-// NVIDIA L40 and L40S are different GPUs.
-func pluralStem(word string) string {
-	if len(word) < 4 || !strings.HasSuffix(word, "s") || strings.HasSuffix(word, "ss") {
-		return word
-	}
+func isLetters(word string) bool {
 	for _, r := range word {
 		if r < 'a' || r > 'z' {
-			return word
+			return false
 		}
 	}
-	return word[:len(word)-1]
+	return word != ""
 }
 
-// rowWord is one word of a row. Plural forms match only on words from the
-// row's group, plan, and id: group titles are shared labels such as
-// "MySQL Machine Type", where "machines" would find every database plan.
-type rowWord struct {
-	text   string
-	plural bool
+// pluralStem drops one trailing "s" from a word of four or more letters.
+func pluralStem(word string) string {
+	if len(word) >= 4 && strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
+		return word[:len(word)-1]
+	}
+	return word
 }
 
-// termMatchesWord matches a whole word, a prefix of at least four letters,
-// or the same word with or without a plural "s" where the word allows it:
-// "postgres" finds PostgreSQL, but "space" does not find Paperspace. A term
-// with digits is a model name and must match exactly, so "l40" does not find
-// the L40S.
-func termMatchesWord(term string, word rowWord) bool {
-	if word.text == term {
+// termMatchesWord matches a whole word. A letter-only term also matches a
+// letter-only word with or without a plural "s" ("gpu" and "gpus") and the
+// start of a word when the term has at least four letters ("postgres" and
+// "postgresql"), but "space" does not match "paperspace". A term with
+// digits or "+" is a model or plan name and matches only exactly: "l40" does
+// not match "l40s", and "gpu+" does not match "gpu".
+func termMatchesWord(term, word string) bool {
+	if word == term {
 		return true
 	}
-	if strings.ContainsAny(term, "0123456789") {
+	if !isLetters(term) {
 		return false
 	}
-	if len(term) >= 4 && strings.HasPrefix(word.text, term) {
+	if len(term) >= 4 && strings.HasPrefix(word, term) {
 		return true
 	}
-	return word.plural && pluralStem(word.text) == pluralStem(term)
+	return isLetters(word) && pluralStem(word) == pluralStem(term)
 }
 
-// rowWords splits the row's group, group title, plan, and id into words,
-// and adds each pair of neighboring words within a field run together, so a
-// query for "rtx4000" finds "RTX 4000".
-func rowWords(row AvailabilityRow) []rowWord {
-	var words []rowWord
-	for _, field := range []struct {
-		text   string
-		plural bool
-	}{{row.Group, true}, {row.GroupTitle, false}, {row.Plan, true}, {row.ID, true}} {
-		parts := normalizeTerms(field.text)
+// rowWords splits the row's group, plan, and id into words, and adds each
+// pair of neighboring words within a field run together, so a query for
+// "rtx4000" finds "RTX 4000". Group titles are left out: they are shared
+// labels ("MySQL Machine Type", "Product", "Feature") whose words would
+// match plans the query does not name.
+func rowWords(row AvailabilityRow) []string {
+	var words []string
+	for _, field := range []string{row.Group, row.Plan, row.ID} {
+		parts := normalizeTerms(field)
 		for i, part := range parts {
-			words = append(words, rowWord{part, field.plural})
+			words = append(words, part)
 			if i+1 < len(parts) {
-				words = append(words, rowWord{part + parts[i+1], false})
+				words = append(words, part+parts[i+1])
 			}
 		}
 	}
@@ -251,7 +245,7 @@ func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
 	return len(terms) > 1 && matchesAllTerms(words, []string{strings.Join(terms, "")})
 }
 
-func matchesAllTerms(words []rowWord, terms []string) bool {
+func matchesAllTerms(words, terms []string) bool {
 	for _, term := range terms {
 		found := false
 		for _, word := range words {
@@ -523,8 +517,12 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		}
 		if len(inScope) == 0 {
 			text := fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them: %s. Call again without Location to see where they are offered.", product, otherKindName, strings.ToLower(location), strings.Join(otherKind, ", "))
+			if len(viaAlias) > 0 {
+				text = fmt.Sprintf("No row matches every word of %q, so it was read as the %s group. ", product, strings.Join(viaAlias, ", ")) + text
+			}
 			result := newRegionAvailabilityResult(a, product, location, covered)
 			result.OtherKind = otherKind
+			result.MatchedGroups = viaAlias
 			return regionAvailabilityOut.ResultWithText(text, result)
 		}
 		matched = inScope

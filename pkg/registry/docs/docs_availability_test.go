@@ -324,6 +324,11 @@ func TestRegionAvailabilityStructuredContent(t *testing.T) {
 	require.Equal(t, []string{"paperspace/machines"}, result.OtherKind)
 	require.Empty(t, result.Rows)
 
+	// An alias match keeps matched_groups even when every row is the other kind.
+	result = call(map[string]any{"Product": "block storage", "Location": "ny2"})
+	require.Equal(t, []string{"volumes"}, result.MatchedGroups)
+	require.Equal(t, []string{"volumes/standard-volumes"}, result.OtherKind)
+
 	// An alias match names the groups it used.
 	result = call(map[string]any{"Product": "block storage"})
 	require.Equal(t, []string{"volumes"}, result.MatchedGroups)
@@ -386,6 +391,14 @@ func TestRowMatchesProduct(t *testing.T) {
 		{"l40s", row("gpu-droplets", "On-Demand Plans", "NVIDIA L40S"), true},
 		{"machines", row("mysql", "MySQL Machine Type", "Shared CPU"), false},
 		{"machines", row("paperspace", "Paperspace Product", "Machines"), true},
+		{"machine", row("mysql", "MySQL Machine Type", "Shared CPU"), false},
+		{"machine", row("paperspace-gpu-machines", "GPU Machine", "P4000"), true},
+		{"type", row("mysql", "MySQL Machine Type", "Shared CPU"), false},
+		{"product", row("spaces", "Product", "Spaces Standard Storage"), false},
+		{"gpu+", row("paperspace-gpu-machines", "GPU Machine", "GPU+ (M4000)"), true},
+		{"gpu+", row("gpu-droplets", "On-Demand Plans", "NVIDIA H100"), false},
+		{"gpu +", row("paperspace-gpu-machines", "GPU Machine", "GPU+ (M4000)"), true},
+		{"+", row("paperspace-gpu-machines", "GPU Machine", "GPU+ (M4000)"), false},
 		{"rtx 4000", row("paperspace-gpu-machines", "GPU Machine", "RTX4000"), true},
 		{"rtx4000", row("gpu-droplets", "On-Demand Plans", "NVIDIA RTX 4000 Ada Generation"), true},
 		{"postgres", row("databases", "Database Engine", "PostgreSQL"), true},
