@@ -36,8 +36,16 @@ const testAvailabilityJSON = `{
      "locations": [{"location": "nyc", "status": "full"}]},
     {"id": "spot-gpu-droplets/nvidia-b300", "group": "spot-gpu-droplets", "group_title": "Spot GPU Droplet Plans", "plan": "NVIDIA B300", "location_type": "datacenters", "provenance": "api_sold",
      "locations": [{"location": "atl1", "status": "full"}]},
-    {"id": "databases/postgresql", "group": "databases", "group_title": "Managed Databases", "plan": "PostgreSQL", "location_type": "datacenters", "provenance": "future_key",
-     "locations": [{"location": "tor1", "status": "full"}]}
+    {"id": "databases/postgresql", "group": "databases", "group_title": "Database Engine", "plan": "PostgreSQL", "location_type": "datacenters", "provenance": "future_key",
+     "locations": [{"location": "tor1", "status": "full"}]},
+    {"id": "valkey/general-purpose", "group": "valkey", "group_title": "Valkey Machine Type", "plan": "General Purpose", "location_type": "datacenters", "provenance": "curated",
+     "locations": []},
+    {"id": "paperspace/machines", "group": "paperspace", "group_title": "Paperspace Product", "plan": "Machines", "location_type": "paperspace", "provenance": "curated",
+     "locations": [{"location": "ny2", "status": "full"}]},
+    {"id": "spaces/spaces-standard-storage", "group": "spaces", "group_title": "Product", "plan": "Spaces Standard Storage", "location_type": "datacenters", "provenance": "curated",
+     "locations": [{"location": "nyc3", "status": "full"}]},
+    {"id": "volumes/standard-volumes", "group": "volumes", "group_title": "Product", "plan": "Standard Volumes", "location_type": "datacenters", "provenance": "api_checked",
+     "locations": [{"location": "nyc1", "status": "full"}]}
   ]
 }`
 
@@ -74,7 +82,7 @@ func loadTestAvailability(t *testing.T) *Availability {
 
 func TestGetAvailability(t *testing.T) {
 	a := loadTestAvailability(t)
-	require.Len(t, a.Rows, 6)
+	require.Len(t, a.Rows, 10)
 	require.Equal(t, "api_add_only", a.Rows[1].Provenance)
 	require.Equal(t, "Only Premium CPUs are available.", a.Rows[0].Locations[2].Note)
 	require.Len(t, a.Locations.Regions, 3)
@@ -108,7 +116,7 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "no arguments lists rows",
 			args:     map[string]any{},
-			contains: []string{"covers 6 products and plans", "- GPU Droplet Plans: gpu-droplets/nvidia-h100"},
+			contains: []string{"covers 10 products and plans", "- GPU Droplet Plans: gpu-droplets/nvidia-h100"},
 		},
 		{
 			name: "product shows every location and quotes provenance",
@@ -117,6 +125,7 @@ func TestRegionAvailability(t *testing.T) {
 				"### GPU Droplet Plans: NVIDIA H100", "provenance: api_add_only",
 				"- Available: nyc2", "- No capacity: tor1",
 				"- api_add_only: Added when the API shows capacity, removed only by hand.",
+				"## Provenance\n\nWhere each product and plan is offered.\n",
 			},
 			excludes: []string{"curated:", "Not listed"},
 		},
@@ -134,13 +143,13 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "datacenter matches a row listed by its region",
 			args:     map[string]any{"Product": "global load", "Location": "nyc3"},
-			contains: []string{"(1 of 1 matching rows list it)", "- Available: nyc"},
+			contains: []string{"(1 of 1 matching rows list nyc or nyc3)", "- Available: nyc"},
 		},
 		{
 			name: "unlisted rows grouped by provenance with definitions",
 			args: map[string]any{"Product": "kubernetes", "Location": "atl1"},
 			contains: []string{
-				"(0 of 1 matching rows list it)", "## Not listed in atl1", "- api_checked: kubernetes/doks-clusters",
+				"(0 of 1 matching rows list atl or atl1)", "## Not listed in atl1", "- api_checked: kubernetes/doks-clusters",
 				"- api_checked: Compared with the public API every day.",
 			},
 		},
@@ -157,13 +166,13 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "paperspace datacenter is a known location",
 			args:     map[string]any{"Location": "ny2"},
-			contains: []string{"(0 of 6 rows)"},
+			contains: []string{"(1 of 10 rows)", "paperspace/machines"},
 		},
 		{
 			name:        "unknown location",
 			args:        map[string]any{"Location": "mars1"},
 			expectError: true,
-			contains:    []string{`"mars1" is not a published DigitalOcean location`, "regions: nyc, tor, atl"},
+			contains:    []string{`"mars1" is not in the published locations file`, "regions: nyc, tor, atl"},
 		},
 		{
 			name:     "punctuation-only product matches nothing",
@@ -174,7 +183,56 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "no product match",
 			args:     map[string]any{"Product": "quantum"},
-			contains: []string{`No products or plans match "quantum"`},
+			contains: []string{`No products or plans match "quantum"`, "does not mean the product is unavailable"},
+		},
+		{
+			name:     "filler words are ignored",
+			args:     map[string]any{"Product": "Managed Databases"},
+			contains: []string{"### Database Engine: PostgreSQL"},
+		},
+		{
+			name:     "brand name alone matches nothing",
+			args:     map[string]any{"Product": "DigitalOcean"},
+			contains: []string{`No products or plans match "DigitalOcean"`},
+		},
+		{
+			name:     "short term matches whole words only",
+			args:     map[string]any{"Product": "space"},
+			contains: []string{"spaces/spaces-standard-storage"},
+			excludes: []string{"paperspace/machines"},
+		},
+		{
+			name:     "brand name and product",
+			args:     map[string]any{"Product": "DigitalOcean Spaces"},
+			contains: []string{"spaces/spaces-standard-storage"},
+			excludes: []string{"paperspace/machines", "No row matches every word"},
+		},
+		{
+			name:     "service alias when no row matches every word",
+			args:     map[string]any{"Product": "block storage"},
+			contains: []string{`No row matches every word of "block storage", so these are the rows in the volumes group`, "volumes/standard-volumes"},
+		},
+		{
+			name:     "alias inside a longer name",
+			args:     map[string]any{"Product": "spaces object storage"},
+			contains: []string{"rows in the spaces group", "spaces/spaces-standard-storage"},
+			excludes: []string{"paperspace/machines"},
+		},
+		{
+			name:     "abbreviation alias",
+			args:     map[string]any{"Product": "k8s", "Location": "tor1"},
+			contains: []string{"kubernetes/doks-clusters", "- Available: tor1"},
+		},
+		{
+			name:     "row with no locations says so",
+			args:     map[string]any{"Product": "valkey general purpose"},
+			contains: []string{"### Valkey Machine Type: General Purpose", "- The published file lists no locations for this row."},
+		},
+		{
+			name:     "row with no locations is not filed under its provenance",
+			args:     map[string]any{"Product": "valkey", "Location": "nyc3"},
+			contains: []string{"- Lists no locations anywhere: valkey/general-purpose"},
+			excludes: []string{"- curated: valkey/general-purpose"},
 		},
 	}
 
@@ -250,13 +308,23 @@ func TestRegionAvailabilityStructuredContent(t *testing.T) {
 	require.Empty(t, result.Rows)
 	require.Equal(t, []UnlistedRow{{ID: "kubernetes/doks-clusters", Provenance: "api_checked"}}, result.Unlisted)
 
+	// A row with no locations is flagged, and the file's description comes back.
+	result = call(map[string]any{"Product": "valkey", "Location": "nyc3"})
+	require.Equal(t, []UnlistedRow{{ID: "valkey/general-purpose", Provenance: "curated", NoLocations: true}}, result.Unlisted)
+	require.Equal(t, "Where each product and plan is offered.", result.Description)
+
+	// An alias match names the groups it used.
+	result = call(map[string]any{"Product": "block storage"})
+	require.Equal(t, []string{"volumes"}, result.MatchedGroups)
+	require.Len(t, result.Rows, 1)
+
 	// A provenance key the file doesn't define gets the same placeholder as the text.
 	result = call(map[string]any{"Product": "postgres"})
 	require.Equal(t, "No definition in the published file.", result.Provenance["future_key"])
 
 	// No arguments lists every row without locations.
 	result = call(map[string]any{})
-	require.Len(t, result.Products, 6)
+	require.Len(t, result.Products, 10)
 	require.Empty(t, result.Rows)
 	require.Equal(t, "https://docs.digitalocean.com/facts/v1/availability.json", result.Data)
 }
@@ -272,4 +340,19 @@ func TestRegionAvailabilityLoadError(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.IsError)
 	require.Contains(t, resp.Content[0].(mcp.TextContent).Text, "failed to load regional availability")
+}
+
+// invopop/jsonschema splits jsonschema tag options on commas, so a comma in a
+// description silently cuts it short.
+func TestRegionAvailabilitySchemaDescriptions(t *testing.T) {
+	schema := string(regionAvailabilityOut.RawSchema())
+	for _, want := range []string{
+		"A datacenter covers itself and its region.",
+		"Returned when the call has no arguments.",
+		"for each provenance",
+		"when no row matched every word of Product",
+		"The row lists no locations anywhere",
+	} {
+		require.Contains(t, schema, want)
+	}
 }

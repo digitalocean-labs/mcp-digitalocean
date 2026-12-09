@@ -23,8 +23,9 @@ const (
 )
 
 // Availability is the published regional availability facts file. Each row
-// carries a provenance key whose meaning, including what an unlisted location
-// means, is defined by the file itself in Provenance.
+// carries a provenance key defined by the file itself in Provenance. What a
+// location a row does not list means is in Description, which the tool
+// quotes alongside the provenance definitions.
 type Availability struct {
 	SchemaVersion string              `json:"schema_version"`
 	Description   string              `json:"description"`
@@ -79,10 +80,12 @@ type AvailabilityPlaces struct {
 type RegionAvailabilityResult struct {
 	Product       string            `json:"product,omitempty"`
 	Location      string            `json:"location,omitempty"`
-	Covers        []string          `json:"covers,omitempty" jsonschema:"description=Location slugs the Location query covers: a region and its datacenters, or a datacenter and its region"`
+	Covers        []string          `json:"covers,omitempty" jsonschema:"description=Location slugs the Location query covers. A region covers its datacenters. A datacenter covers itself and its region."`
+	MatchedGroups []string          `json:"matched_groups,omitempty" jsonschema:"description=Row groups found through a common product name when no row matched every word of Product"`
 	Rows          []AvailabilityRow `json:"rows,omitempty"`
 	Unlisted      []UnlistedRow     `json:"unlisted,omitempty"`
-	Products      []ProductRef      `json:"products,omitempty" jsonschema:"description=Every product and plan, returned when the call has no arguments"`
+	Products      []ProductRef      `json:"products,omitempty" jsonschema:"description=Every product and plan. Returned when the call has no arguments."`
+	Description   string            `json:"description,omitempty" jsonschema:"description=The published file's own description of the data. It says what a location that a row does not list means for each provenance."`
 	Provenance    map[string]string `json:"provenance,omitempty"`
 	Statuses      map[string]string `json:"statuses,omitempty"`
 	Source        string            `json:"source"`
@@ -92,8 +95,9 @@ type RegionAvailabilityResult struct {
 
 // UnlistedRow is a matching row that does not list the queried location.
 type UnlistedRow struct {
-	ID         string `json:"id"`
-	Provenance string `json:"provenance"`
+	ID          string `json:"id"`
+	Provenance  string `json:"provenance"`
+	NoLocations bool   `json:"no_locations,omitempty" jsonschema:"description=The row lists no locations anywhere"`
 }
 
 // ProductRef names one row for the no-argument listing.
@@ -159,15 +163,36 @@ func normalizeTerms(text string) []string {
 	})
 }
 
-// rowMatchesProduct reports whether every query term appears in the row's
-// group, group title, plan, or id. Terms match as substrings of those words,
-// so "postgres" finds PostgreSQL and "h100" finds NVIDIA H100.
+// productFillerWords are dropped from a Product query. Every row is a
+// DigitalOcean product, and the rows name products without "managed", so
+// "Managed Databases" and "DigitalOcean Spaces" would otherwise match nothing.
+var productFillerWords = map[string]bool{"digitalocean": true, "managed": true}
+
+func productTerms(product string) []string {
+	var terms []string
+	for _, term := range normalizeTerms(product) {
+		if !productFillerWords[term] {
+			terms = append(terms, term)
+		}
+	}
+	return terms
+}
+
+// termMatchesWord matches a whole word, or a prefix of at least four
+// characters, like the docs-search Product filter: "postgres" finds
+// PostgreSQL, but "space" does not find Paperspace.
+func termMatchesWord(term, word string) bool {
+	return word == term || len(term) >= 4 && strings.HasPrefix(word, term)
+}
+
+// rowMatchesProduct reports whether every query term matches a word of the
+// row's group, group title, plan, or id.
 func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
 	words := normalizeTerms(strings.Join([]string{row.Group, row.GroupTitle, row.Plan, row.ID}, " "))
 	for _, term := range terms {
 		found := false
 		for _, word := range words {
-			if strings.Contains(word, term) {
+			if termMatchesWord(term, word) {
 				found = true
 				break
 			}
@@ -177,6 +202,47 @@ func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
 		}
 	}
 	return true
+}
+
+// availabilityAliasOverrides replaces serviceAliases entries whose docs URL
+// slug is not the availability group for that name. An empty value skips the
+// alias: "gpu" names several groups, which the word match already finds.
+var availabilityAliasOverrides = map[string]string{
+	"gpu":          "",
+	"gpu droplets": "gpu-droplets",
+}
+
+// aliasGroups finds the availability groups named by any service alias that
+// appears as whole words in product, such as "block storage" for volumes or
+// "k8s" for kubernetes. It is the fallback when no row matches every word.
+func aliasGroups(product string, rows []AvailabilityRow) []string {
+	phrase := " " + strings.Join(normalizeTerms(product), " ") + " "
+	groups := make(map[string]bool)
+	for _, row := range rows {
+		groups[row.Group] = true
+	}
+	found := make(map[string]bool)
+	for alias, slug := range serviceAliases {
+		if override, ok := availabilityAliasOverrides[alias]; ok {
+			slug = override
+		}
+		if slug == "" {
+			continue
+		}
+		if !strings.Contains(phrase, " "+strings.Join(normalizeTerms(alias), " ")+" ") {
+			continue
+		}
+		group := slug[strings.LastIndex(slug, "/")+1:]
+		if groups[group] {
+			found[group] = true
+		}
+	}
+	out := make([]string, 0, len(found))
+	for group := range found {
+		out = append(out, group)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // resolveLocation expands a location query to the slugs it covers: a region
@@ -196,7 +262,8 @@ func resolveLocation(places *AvailabilityPlaces, query string) map[string]bool {
 	}
 	for _, dc := range places.Datacenters {
 		if dc.Slug == slug {
-			// A row listed by region covers every datacenter in it.
+			// Rows listed by region also come back for a datacenter in it. The
+			// text shows the region slug, so the agent sees which matched.
 			return map[string]bool{slug: true, dc.Region: true}
 		}
 	}
@@ -239,6 +306,11 @@ func writeAvailabilityRow(sb *strings.Builder, a *Availability, row Availability
 	}
 	fmt.Fprintf(sb, "### %s\n", title)
 	fmt.Fprintf(sb, "id: %s | provenance: %s | listed by %s\n", row.ID, row.Provenance, row.LocationType)
+
+	if len(row.Locations) == 0 {
+		sb.WriteString("- The published file lists no locations for this row.\n\n")
+		return
+	}
 
 	var order []string
 	plain := make(map[string][]string)
@@ -290,6 +362,9 @@ func writeProvenance(sb *strings.Builder, a *Availability, used map[string]bool)
 	}
 	sort.Strings(keys)
 	sb.WriteString("## Provenance\n\n")
+	if a.Description != "" {
+		sb.WriteString(cleanInline(a.Description) + "\n\n")
+	}
 	for _, key := range keys {
 		fmt.Fprintf(sb, "- %s: %s\n", key, cleanInline(provenanceDefinition(a, key)))
 	}
@@ -336,21 +411,33 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	if location != "" {
 		covered = resolveLocation(a.Locations, location)
 		if covered == nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Location %q is not a published DigitalOcean location. Known %s.", location, knownLocations(a.Locations))), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Location %q is not in the published locations file, which lists only locations open to new resources and leaves out legacy datacenters. Known %s.", location, knownLocations(a.Locations))), nil
 		}
 	}
 
-	terms := normalizeTerms(product)
+	terms := productTerms(product)
 	var matched []AvailabilityRow
 	for _, row := range a.Rows {
-		// A Product with no letters or digits ("+", "???") has no terms;
-		// it must match nothing rather than every row.
+		// A Product with no terms left ("+", "DigitalOcean") must match
+		// nothing rather than every row.
 		if product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms)) {
 			matched = append(matched, row)
 		}
 	}
+	var viaAlias []string
+	if product != "" && len(matched) == 0 {
+		viaAlias = aliasGroups(product, a.Rows)
+		for _, row := range a.Rows {
+			for _, group := range viaAlias {
+				if row.Group == group {
+					matched = append(matched, row)
+					break
+				}
+			}
+		}
+	}
 	if len(matched) == 0 {
-		text := fmt.Sprintf("No products or plans match %q. Call docs-region-availability with no arguments to list them.", product)
+		text := fmt.Sprintf("No products or plans match %q. The name matched no row, which does not mean the product is unavailable. Call docs-region-availability with no arguments to list every product and plan id.", product)
 		return regionAvailabilityOut.ResultWithText(text, newRegionAvailabilityResult(a, product, location, covered))
 	}
 
@@ -364,6 +451,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	}
 
 	result := newRegionAvailabilityResult(a, product, location, covered)
+	result.MatchedGroups = viaAlias
 	var sb strings.Builder
 	used := make(map[string]bool)
 	switch {
@@ -372,7 +460,14 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	case product == "":
 		fmt.Fprintf(&sb, "Products and plans listed in %s (%d of %d rows):\n\n", strings.ToLower(location), len(listed), len(matched))
 	default:
-		fmt.Fprintf(&sb, "Regional availability for %q in %s (%d of %d matching rows list it):\n\n", product, strings.ToLower(location), len(listed), len(matched))
+		fmt.Fprintf(&sb, "Regional availability for %q in %s (%d of %d matching rows list %s):\n\n", product, strings.ToLower(location), len(listed), len(matched), joinOr(result.Covers))
+	}
+	if len(viaAlias) > 0 {
+		noun := "group"
+		if len(viaAlias) > 1 {
+			noun = "groups"
+		}
+		fmt.Fprintf(&sb, "No row matches every word of %q, so these are the rows in the %s %s that the name refers to.\n\n", product, strings.Join(viaAlias, ", "), noun)
 	}
 	for _, row := range listed {
 		writeAvailabilityRow(&sb, a, row, covered)
@@ -382,10 +477,15 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 
 	if len(unlisted) > 0 {
 		byProvenance := make(map[string][]string)
+		var empty []string
 		for _, row := range unlisted {
-			byProvenance[row.Provenance] = append(byProvenance[row.Provenance], row.ID)
 			used[row.Provenance] = true
-			result.Unlisted = append(result.Unlisted, UnlistedRow{ID: row.ID, Provenance: row.Provenance})
+			result.Unlisted = append(result.Unlisted, UnlistedRow{ID: row.ID, Provenance: row.Provenance, NoLocations: len(row.Locations) == 0})
+			if len(row.Locations) == 0 {
+				empty = append(empty, row.ID)
+				continue
+			}
+			byProvenance[row.Provenance] = append(byProvenance[row.Provenance], row.ID)
 		}
 		keys := make([]string, 0, len(byProvenance))
 		for key := range byProvenance {
@@ -393,9 +493,12 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		}
 		sort.Strings(keys)
 		fmt.Fprintf(&sb, "## Not listed in %s\n\n", strings.ToLower(location))
-		sb.WriteString("What an unlisted location means depends on the row's provenance (see below).\n\n")
+		sb.WriteString("What an unlisted location means depends on the row's provenance. The file's description under Provenance below says what it means for each.\n\n")
 		for _, key := range keys {
 			fmt.Fprintf(&sb, "- %s: %s\n", key, strings.Join(byProvenance[key], ", "))
+		}
+		if len(empty) > 0 {
+			fmt.Fprintf(&sb, "- Lists no locations anywhere: %s\n", strings.Join(empty, ", "))
 		}
 		sb.WriteByte('\n')
 	}
@@ -413,6 +516,7 @@ func newRegionAvailabilityResult(a *Availability, product, location string, cove
 		Product:       product,
 		Location:      strings.ToLower(location),
 		Statuses:      a.Statuses,
+		Description:   a.Description,
 		Source:        a.Source,
 		Data:          docsBase + availabilityPath,
 		SchemaVersion: a.SchemaVersion,
@@ -438,4 +542,17 @@ func narrowRow(row AvailabilityRow, covered map[string]bool) AvailabilityRow {
 		}
 	}
 	return narrowed
+}
+
+// joinOr lists slugs as "a", "a or b", or "a, b, or c".
+func joinOr(slugs []string) string {
+	switch len(slugs) {
+	case 0:
+		return ""
+	case 1:
+		return slugs[0]
+	case 2:
+		return slugs[0] + " or " + slugs[1]
+	}
+	return strings.Join(slugs[:len(slugs)-1], ", ") + ", or " + slugs[len(slugs)-1]
 }
