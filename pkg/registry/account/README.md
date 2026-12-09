@@ -39,6 +39,13 @@ This directory provides tool-based handlers for interacting with DigitalOcean ac
     - `Page` (number, default: 1): Page number.
     - `PerPage` (number, default: 30): Items per page.
 
+- **get-invoice**
+  - Get the line items of a specific invoice.
+  - Arguments:
+    - `InvoiceUUID` (string, required): The UUID of the invoice.
+    - `Page` (number, default: 1): Page number.
+    - `PerPage` (number, default: 30): Items per page.
+
 ### SSH Keys
 
 - **key-create**

@@ -22,6 +22,7 @@ This package registers **Batch Inference** tools for the DigitalOcean MCP server
 | Tool | What it does |
 | --- | --- |
 | `genai-batch-inference-create-file` | Create a presigned URL for uploading a JSONL input file. |
+| `genai-batch-inference-upload-file` | Upload JSONL content to the presigned URL from `create-file`. |
 | `genai-batch-inference-create` | Create a new batch inference job (OpenAI or Anthropic). |
 | `genai-batch-inference-get` | Get a batch inference job's status and metadata. |
 | `genai-batch-inference-get-results` | Get the presigned download URL for completed job results. |
@@ -37,6 +38,13 @@ This package registers **Batch Inference** tools for the DigitalOcean MCP server
 | Argument | Required | Description |
 | --- | --- | --- |
 | `FileName` | yes | Name of the JSONL file (must end in `.jsonl`) |
+
+### `genai-batch-inference-upload-file`
+
+| Argument | Required | Description |
+| --- | --- | --- |
+| `UploadURL` | yes | Presigned upload URL from the `create-file` response |
+| `Content` | yes | JSONL content to upload (one request per line) |
 
 ### `genai-batch-inference-create`
 
