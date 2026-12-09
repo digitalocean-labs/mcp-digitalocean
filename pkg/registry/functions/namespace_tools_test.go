@@ -30,8 +30,8 @@ func TestNamespaceTool_ListNamespaces(t *testing.T) {
 			setup: func() {
 				mock.EXPECT().ListNamespaces(gomock.Any()).
 					Return([]godo.FunctionsNamespace{
-						{Namespace: "ns-1", Label: "test-1", Region: "nyc1"},
-						{Namespace: "ns-2", Label: "test-2", Region: "sfo1"},
+						{Namespace: "ns-1", Label: "test-1", Region: "nyc1", Key: "secret-key-1"},
+						{Namespace: "ns-2", Label: "test-2", Region: "sfo1", Key: "secret-key-2"},
 					}, nil, nil)
 			},
 		},
@@ -60,6 +60,8 @@ func TestNamespaceTool_ListNamespaces(t *testing.T) {
 			content := resp.Content[0].(mcp.TextContent).Text
 			require.Contains(t, content, "ns-1")
 			require.Contains(t, content, "ns-2")
+			require.NotContains(t, content, "secret-key")
+			require.NotContains(t, content, `"key"`)
 		})
 	}
 }
@@ -81,7 +83,7 @@ func TestNamespaceTool_GetNamespace(t *testing.T) {
 			setup: func() {
 				mock.EXPECT().GetNamespace(gomock.Any(), "ns-uuid-1").
 					Return(&godo.FunctionsNamespace{
-						Namespace: "ns-uuid-1", Label: "my-ns", Region: "nyc1", ApiHost: "https://faas.example.com",
+						Namespace: "ns-uuid-1", Label: "my-ns", Region: "nyc1", ApiHost: "https://faas.example.com", Key: "secret-key-get",
 					}, nil, nil)
 			},
 		},
@@ -118,6 +120,8 @@ func TestNamespaceTool_GetNamespace(t *testing.T) {
 			require.False(t, resp.IsError)
 			content := resp.Content[0].(mcp.TextContent).Text
 			require.Contains(t, content, "ns-uuid-1")
+			require.NotContains(t, content, "secret-key-get")
+			require.NotContains(t, content, `"key"`)
 		})
 	}
 }
@@ -140,7 +144,7 @@ func TestNamespaceTool_CreateNamespace(t *testing.T) {
 				mock.EXPECT().CreateNamespace(gomock.Any(), &godo.FunctionsNamespaceCreateRequest{
 					Label: "my-ns", Region: "nyc1",
 				}).Return(&godo.FunctionsNamespace{
-					Namespace: "ns-new", Label: "my-ns", Region: "nyc1",
+					Namespace: "ns-new", Label: "my-ns", Region: "nyc1", Key: "secret-key-create",
 				}, nil, nil)
 			},
 		},
@@ -183,6 +187,8 @@ func TestNamespaceTool_CreateNamespace(t *testing.T) {
 			require.False(t, resp.IsError)
 			content := resp.Content[0].(mcp.TextContent).Text
 			require.Contains(t, content, "ns-new")
+			require.NotContains(t, content, "secret-key-create")
+			require.NotContains(t, content, `"key"`)
 		})
 	}
 }

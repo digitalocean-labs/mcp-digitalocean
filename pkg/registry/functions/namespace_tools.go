@@ -30,7 +30,7 @@ func (t *NamespaceTool) listNamespaces(ctx context.Context, _ mcp.CallToolReques
 		return mcp.NewToolResultErrorFromErr("list namespaces", err), nil
 	}
 
-	return namespaceListOut.Result(namespaces)
+	return namespaceListOut.Result(newNamespaceListOutput(namespaces))
 }
 
 func (t *NamespaceTool) getNamespace(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -49,7 +49,7 @@ func (t *NamespaceTool) getNamespace(ctx context.Context, req mcp.CallToolReques
 		return mcp.NewToolResultErrorFromErr("get namespace", err), nil
 	}
 
-	return namespaceOut.Result(ns)
+	return namespaceOut.Result(newNamespaceOutput(ns))
 }
 
 func (t *NamespaceTool) createNamespace(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -77,7 +77,7 @@ func (t *NamespaceTool) createNamespace(ctx context.Context, req mcp.CallToolReq
 		return mcp.NewToolResultErrorFromErr("create namespace", err), nil
 	}
 
-	return namespaceOut.Result(ns)
+	return namespaceOut.Result(newNamespaceOutput(ns))
 }
 
 func (t *NamespaceTool) deleteNamespace(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -190,7 +190,7 @@ func (t *NamespaceTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsRead),
 				common.WithRisk(common.RiskLow),
 				namespaceOut.Schema(),
-				mcp.WithDescription("Get a DigitalOcean Functions namespace by ID. Returns full namespace details including api_host and key for data plane access."),
+				mcp.WithDescription("Get a DigitalOcean Functions namespace by ID. Returns namespace metadata including api_host, region, label, and UUID (the data-plane key is omitted)."),
 				mcp.WithString("NamespaceID", mcp.Required(), mcp.Description("The UUID of the namespace")),
 			),
 		},
