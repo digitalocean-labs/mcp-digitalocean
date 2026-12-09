@@ -221,7 +221,7 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "rows listed by the other kind of location",
 			args:     map[string]any{"Product": "paperspace machines", "Location": "nyc3"},
-			contains: []string{"listed by Paperspace datacenters, so nyc3 does not apply to them"},
+			contains: []string{"listed by Paperspace datacenters, so nyc3 does not apply to them: paperspace/machines"},
 			excludes: []string{"Not listed"},
 		},
 		{
@@ -319,6 +319,11 @@ func TestRegionAvailabilityStructuredContent(t *testing.T) {
 	require.Equal(t, []UnlistedRow{{ID: "valkey/general-purpose", Provenance: "curated", NoLocations: true}}, result.Unlisted)
 	require.Equal(t, "Where each product and plan is offered.", result.Description)
 
+	// Rows of the other location kind are named, not dropped silently.
+	result = call(map[string]any{"Product": "paperspace machines", "Location": "nyc3"})
+	require.Equal(t, []string{"paperspace/machines"}, result.OtherKind)
+	require.Empty(t, result.Rows)
+
 	// An alias match names the groups it used.
 	result = call(map[string]any{"Product": "block storage"})
 	require.Equal(t, []string{"volumes"}, result.MatchedGroups)
@@ -358,6 +363,7 @@ func TestRegionAvailabilitySchemaDescriptions(t *testing.T) {
 		"for each provenance",
 		"when no row matched every word of Product",
 		"The row lists no locations anywhere",
+		"so they are not in rows or unlisted",
 	} {
 		require.Contains(t, schema, want)
 	}
@@ -374,8 +380,12 @@ func TestRowMatchesProduct(t *testing.T) {
 	}{
 		{"gpu", row("bare-metal-gpus", "Product", "Bare Metal GPUs"), true},
 		{"gpus", row("gpu-droplets", "On-Demand Plans", "NVIDIA H100"), true},
-		{"droplets", row("backups", "Droplet Backups", "Weekly"), true},
-		{"nvidia l40", row("gpu-droplets", "On-Demand Plans", "NVIDIA L40S"), true},
+		{"droplets", row("backups", "Droplet Backups", "Weekly"), false},
+		{"droplets", row("droplets", "Droplet Plans", "Basic"), true},
+		{"nvidia l40", row("gpu-droplets", "On-Demand Plans", "NVIDIA L40S"), false},
+		{"l40s", row("gpu-droplets", "On-Demand Plans", "NVIDIA L40S"), true},
+		{"machines", row("mysql", "MySQL Machine Type", "Shared CPU"), false},
+		{"machines", row("paperspace", "Paperspace Product", "Machines"), true},
 		{"rtx 4000", row("paperspace-gpu-machines", "GPU Machine", "RTX4000"), true},
 		{"rtx4000", row("gpu-droplets", "On-Demand Plans", "NVIDIA RTX 4000 Ada Generation"), true},
 		{"postgres", row("databases", "Database Engine", "PostgreSQL"), true},
@@ -395,7 +405,7 @@ func TestAliasGroups(t *testing.T) {
 		"block storage":        {"volumes"},
 		"Managed Kubernetes":   {"kubernetes"},
 		"dbaas":                {"databases"},
-		"serverless":           {"functions"},
+		"serverless":           nil,
 		"serverless inference": nil,
 		"database backups":     nil,
 		"droplet snapshots":    nil,

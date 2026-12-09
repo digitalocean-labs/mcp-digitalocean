@@ -81,6 +81,7 @@ type RegionAvailabilityResult struct {
 	Product       string            `json:"product,omitempty"`
 	Location      string            `json:"location,omitempty"`
 	Covers        []string          `json:"covers,omitempty" jsonschema:"description=Location slugs the Location query covers. A region covers its datacenters. A datacenter covers itself and its region."`
+	OtherKind     []string          `json:"other_location_kind,omitempty" jsonschema:"description=Ids of matching rows listed by the other kind of location (Paperspace or DigitalOcean). They cannot list the queried location so they are not in rows or unlisted."`
 	MatchedGroups []string          `json:"matched_groups,omitempty" jsonschema:"description=Row groups found through a common product name when no row matched every word of Product"`
 	Rows          []AvailabilityRow `json:"rows,omitempty"`
 	Unlisted      []UnlistedRow     `json:"unlisted,omitempty"`
@@ -178,31 +179,64 @@ func productTerms(product string) []string {
 	return terms
 }
 
-// pluralStem drops one trailing "s" from words of four or more letters, so
-// "gpu" and "gpus", "droplet" and "droplets", and "l40" and "l40s" compare
-// equal.
+// pluralStem drops one trailing "s" from an all-letter word of four or more
+// letters, so "gpu" and "gpus" or "droplet" and "droplets" compare equal.
+// Words with digits are model names, where "s" is part of the name: the
+// NVIDIA L40 and L40S are different GPUs.
 func pluralStem(word string) string {
-	if len(word) >= 4 && strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
-		return word[:len(word)-1]
+	if len(word) < 4 || !strings.HasSuffix(word, "s") || strings.HasSuffix(word, "ss") {
+		return word
 	}
-	return word
+	for _, r := range word {
+		if r < 'a' || r > 'z' {
+			return word
+		}
+	}
+	return word[:len(word)-1]
 }
 
-// termMatchesWord matches a whole word, the same word with or without a
-// plural "s", or a prefix of at least four characters: "postgres" finds
-// PostgreSQL, but "space" does not find Paperspace.
-func termMatchesWord(term, word string) bool {
-	return word == term || pluralStem(word) == pluralStem(term) || len(term) >= 4 && strings.HasPrefix(word, term)
+// rowWord is one word of a row. Plural forms match only on words from the
+// row's group, plan, and id: group titles are shared labels such as
+// "MySQL Machine Type", where "machines" would find every database plan.
+type rowWord struct {
+	text   string
+	plural bool
 }
 
-// rowWords is the row's group, group title, plan, and id split into words,
-// plus each pair of neighboring words run together, so a query for
-// "rtx4000" finds "RTX 4000".
-func rowWords(row AvailabilityRow) []string {
-	words := normalizeTerms(strings.Join([]string{row.Group, row.GroupTitle, row.Plan, row.ID}, " "))
-	n := len(words)
-	for i := 0; i+1 < n; i++ {
-		words = append(words, words[i]+words[i+1])
+// termMatchesWord matches a whole word, a prefix of at least four letters,
+// or the same word with or without a plural "s" where the word allows it:
+// "postgres" finds PostgreSQL, but "space" does not find Paperspace. A term
+// with digits is a model name and must match exactly, so "l40" does not find
+// the L40S.
+func termMatchesWord(term string, word rowWord) bool {
+	if word.text == term {
+		return true
+	}
+	if strings.ContainsAny(term, "0123456789") {
+		return false
+	}
+	if len(term) >= 4 && strings.HasPrefix(word.text, term) {
+		return true
+	}
+	return word.plural && pluralStem(word.text) == pluralStem(term)
+}
+
+// rowWords splits the row's group, group title, plan, and id into words,
+// and adds each pair of neighboring words within a field run together, so a
+// query for "rtx4000" finds "RTX 4000".
+func rowWords(row AvailabilityRow) []rowWord {
+	var words []rowWord
+	for _, field := range []struct {
+		text   string
+		plural bool
+	}{{row.Group, true}, {row.GroupTitle, false}, {row.Plan, true}, {row.ID, true}} {
+		parts := normalizeTerms(field.text)
+		for i, part := range parts {
+			words = append(words, rowWord{part, field.plural})
+			if i+1 < len(parts) {
+				words = append(words, rowWord{part + parts[i+1], false})
+			}
+		}
 	}
 	return words
 }
@@ -217,7 +251,7 @@ func rowMatchesProduct(row AvailabilityRow, terms []string) bool {
 	return len(terms) > 1 && matchesAllTerms(words, []string{strings.Join(terms, "")})
 }
 
-func matchesAllTerms(words, terms []string) bool {
+func matchesAllTerms(words []rowWord, terms []string) bool {
 	for _, term := range terms {
 		found := false
 		for _, word := range words {
@@ -237,9 +271,13 @@ func matchesAllTerms(words, terms []string) bool {
 // slug is not the availability group for that name. An empty value skips the
 // alias: "gpu" names several groups (gpu-droplets, its spot and contract
 // plans, and bare-metal-gpus), which the word match already finds.
+//
+// "serverless" is skipped too: it could mean Functions or Serverless
+// Inference, and Inference has no availability rows.
 var availabilityAliasOverrides = map[string]string{
 	"gpu":          "",
 	"gpu droplets": "gpu-droplets",
+	"serverless":   "",
 }
 
 // aliasGroups returns the availability group a service alias names when the
@@ -464,22 +502,30 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 			}
 		}
 	}
+	// Rows listed by the other kind of location can't list this one, so they
+	// are neither listed nor unlisted here. With a Product they are named, so
+	// the answer can't read as a no-match.
+	var otherKind []string
+	otherKindName := "Paperspace datacenters"
+	if paperspace {
+		otherKindName = "DigitalOcean datacenters and regions"
+	}
 	if covered != nil && len(matched) > 0 {
-		// Rows listed by the other kind of location can't list this one, so
-		// they are neither listed nor unlisted here.
 		var inScope []AvailabilityRow
 		for _, row := range matched {
 			if (row.LocationType == paperspaceLocationType) == paperspace {
 				inScope = append(inScope, row)
+			} else if product != "" {
+				// A Location-only query covers one kind by definition, so
+				// naming every row of the other kind would be noise.
+				otherKind = append(otherKind, row.ID)
 			}
 		}
 		if len(inScope) == 0 {
-			kind := "DigitalOcean datacenters and regions"
-			if !paperspace {
-				kind = "Paperspace datacenters"
-			}
-			text := fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them. Call again without Location to see where they are offered.", product, kind, strings.ToLower(location))
-			return regionAvailabilityOut.ResultWithText(text, newRegionAvailabilityResult(a, product, location, covered))
+			text := fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them: %s. Call again without Location to see where they are offered.", product, otherKindName, strings.ToLower(location), strings.Join(otherKind, ", "))
+			result := newRegionAvailabilityResult(a, product, location, covered)
+			result.OtherKind = otherKind
+			return regionAvailabilityOut.ResultWithText(text, result)
 		}
 		matched = inScope
 	}
@@ -499,6 +545,7 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 
 	result := newRegionAvailabilityResult(a, product, location, covered)
 	result.MatchedGroups = viaAlias
+	result.OtherKind = otherKind
 	var sb strings.Builder
 	used := make(map[string]bool)
 	switch {
@@ -508,6 +555,9 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		fmt.Fprintf(&sb, "Products and plans listed in %s (%d of %d rows):\n\n", strings.ToLower(location), len(listed), len(matched))
 	default:
 		fmt.Fprintf(&sb, "Regional availability for %q in %s (%d of %d matching rows list %s):\n\n", product, strings.ToLower(location), len(listed), len(matched), joinOr(result.Covers))
+	}
+	if len(otherKind) > 0 {
+		fmt.Fprintf(&sb, "Left out because they are listed by %s: %s.\n\n", otherKindName, strings.Join(otherKind, ", "))
 	}
 	if len(viaAlias) > 0 {
 		noun := "group"
