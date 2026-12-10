@@ -60,15 +60,21 @@ func TestImageLifecycle(t *testing.T) {
 	image := CreateTestSnapshotImage(t, "mcp-e2e-image-lifecycle")
 
 	newName := fmt.Sprintf("%s-renamed", image.Name)
-	t.Logf("[Update] Renaming image %d to %s...", image.ID, newName)
+	newDistribution := "Ubuntu"
+	newDescription := "mcp e2e updated image description"
+	t.Logf("[Update] Updating image %d to %s...", image.ID, newName)
 
 	updatedImage := callTool[godo.Image](t, "image-update", map[string]any{
-		"ID":   float64(image.ID),
-		"Name": newName,
+		"ID":           float64(image.ID),
+		"Name":         newName,
+		"Distribution": newDistribution,
+		"Description":  newDescription,
 	})
 
 	require.Equal(t, newName, updatedImage.Name)
-	t.Logf("[Update] Success. New Name: %s", updatedImage.Name)
+	require.Equal(t, newDistribution, updatedImage.Distribution)
+	require.Equal(t, newDescription, updatedImage.Description)
+	t.Logf("[Update] Success. New Name: %s, Distribution: %s, Description: %s", updatedImage.Name, updatedImage.Distribution, updatedImage.Description)
 
 	DeleteResource(t, "image", float64(image.ID))
 
