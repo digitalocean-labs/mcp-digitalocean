@@ -3,6 +3,7 @@ package droplet
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/digitalocean/godo"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -43,7 +44,16 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	backup := boolArg(args, "Backup")
+	ipv6 := boolArg(args, "IPv6")
+	privateNetworking := boolArg(args, "PrivateNetworking")
 	monitoring := boolArg(args, "Monitoring")
+	userData := stringArg(args, "UserData")
+	vpcUUID := stringArg(args, "VPCUUID")
+	subnetUUID := stringArg(args, "SubnetUUID")
+	gpuPartitionMode := strings.TrimSpace(stringArg(args, "GPUPartitionMode"))
+	if gpuPartitionMode != "" && gpuPartitionMode != godo.GPUPartitionModeSPXNPS1 && gpuPartitionMode != godo.GPUPartitionModeDPXNPS2 {
+		return mcp.NewToolResultError(fmt.Sprintf("GPUPartitionMode must be %s or %s", godo.GPUPartitionModeSPXNPS1, godo.GPUPartitionModeDPXNPS2)), nil
+	}
 
 	imageID, hasID, err := optionalPositiveInt(args, "ImageID")
 	if err != nil {
@@ -76,16 +86,46 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
+	volumes, err := parseVolumes(args["Volumes"])
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	withDropletAgent, err := optionalBool(args, "WithDropletAgent")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	publicNetworking, err := optionalBool(args, "PublicNetworking")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	backupPolicy, err := parseBackupPolicy(args["BackupPolicy"])
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
 	// Create the droplet
 	dropletCreateRequest := &godo.DropletCreateRequest{
-		Name:       dropletName,
-		Size:       size,
-		Image:      image,
-		Region:     region,
-		Backups:    backup,
-		Monitoring: monitoring,
-		SSHKeys:    sshKeys,
-		Tags:       tags,
+		Name:              dropletName,
+		Size:              size,
+		Image:             image,
+		Region:            region,
+		Backups:           backup,
+		IPv6:              ipv6,
+		PrivateNetworking: privateNetworking,
+		Monitoring:        monitoring,
+		UserData:          userData,
+		Volumes:           volumes,
+		SSHKeys:           sshKeys,
+		Tags:              tags,
+		VPCUUID:           vpcUUID,
+		SubnetUUID:        subnetUUID,
+		WithDropletAgent:  withDropletAgent,
+		BackupPolicy:      backupPolicy,
+		PublicNetworking:  publicNetworking,
+		GPUPartitionMode:  gpuPartitionMode,
 	}
 
 	client, err := d.client(ctx)
@@ -281,9 +321,24 @@ func (d *DropletTool) Tools() []server.ServerTool {
 				mcp.WithString("ImageSlug", mcp.Description("Slug of the image to use (e.g., ubuntu-22-04-x64, wordpress-20-04). Use this for 1-click marketplace app images; slugs can be discovered via the marketplace-1-click-list tool. Mutually exclusive with ImageID.")),
 				mcp.WithString("Region", mcp.Required(), mcp.Description("Slug of the region (e.g., nyc3)")),
 				mcp.WithBoolean("Backup", mcp.DefaultBool(false), mcp.Description("Whether to enable backups")),
+				mcp.WithBoolean("IPv6", mcp.DefaultBool(false), mcp.Description("Whether to enable IPv6 networking")),
+				mcp.WithBoolean("PrivateNetworking", mcp.DefaultBool(false), mcp.Description("Whether to enable legacy private networking (deprecated; prefer VPCUUID)")),
 				mcp.WithBoolean("Monitoring", mcp.DefaultBool(false), mcp.Description("Whether to enable monitoring")),
+				mcp.WithString("UserData", mcp.Description("Cloud-init user data script or configuration to run on first boot")),
+				mcp.WithArray("Volumes", mcp.Description("Array of block storage volume IDs to attach to the droplet"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithArray("SSHKeys", mcp.Description("Array of SSH key IDs (e.g., \"12345\") or fingerprints (e.g., \"aa:bb:...\") to add to the droplet"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithArray("Tags", mcp.Description("Array of tag names to apply to the droplet"), mcp.Items(map[string]any{"type": "string"})),
+				mcp.WithString("VPCUUID", mcp.Description("UUID of the VPC to create the droplet in")),
+				mcp.WithString("SubnetUUID", mcp.Description("UUID of the subnet to create the droplet in")),
+				mcp.WithBoolean("WithDropletAgent", mcp.Description("Whether to install the DigitalOcean agent for monitoring")),
+				mcp.WithObject("BackupPolicy", mcp.Description("Backup policy configuration when Backup is enabled"),
+					mcp.Properties(map[string]any{
+						"plan":    map[string]any{"type": "string", "description": "Backup plan frequency (e.g., daily, weekly)"},
+						"weekday": map[string]any{"type": "string", "description": "Day of week for weekly backups (e.g., SUN, MON, TUE, WED, THU, FRI, SAT)"},
+						"hour":    map[string]any{"type": "integer", "description": "Hour of day (UTC, 0-23) to start the backup window"},
+					})),
+				mcp.WithBoolean("PublicNetworking", mcp.Description("Whether to enable public networking (set to false for private-only droplets)")),
+				mcp.WithString("GPUPartitionMode", mcp.Enum(godo.GPUPartitionModeSPXNPS1, godo.GPUPartitionModeDPXNPS2), mcp.Description("GPU partition mode for GPU droplets (omit for full GPU)")),
 			),
 		},
 		{

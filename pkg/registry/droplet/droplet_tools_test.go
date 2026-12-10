@@ -159,6 +159,112 @@ func TestDropletTool_createDroplet(t *testing.T) {
 					Times(1)
 			},
 		},
+		{
+			name: "Successful create with all optional fields",
+			args: map[string]any{
+				"Name":              "full-droplet",
+				"Size":              "gpu-h100x1-80gb",
+				"ImageSlug":         "ubuntu-24-04-x64",
+				"Region":            "nyc2",
+				"Backup":            true,
+				"IPv6":              true,
+				"PrivateNetworking": true,
+				"Monitoring":        true,
+				"UserData":          "#cloud-config\npackage_update: true",
+				"Volumes":           []any{"vol-uuid-1", "vol-uuid-2"},
+				"VPCUUID":           "vpc-uuid-123",
+				"SubnetUUID":        "subnet-uuid-456",
+				"WithDropletAgent":  true,
+				"PublicNetworking":  false,
+				"BackupPolicy": map[string]any{
+					"plan":    "weekly",
+					"weekday": "MON",
+					"hour":    float64(8),
+				},
+				"GPUPartitionMode": godo.GPUPartitionModeSPXNPS1,
+			},
+			mockSetup: func(m *MockDropletsService) {
+				withAgent := true
+				pubNet := false
+				hour := 8
+				m.EXPECT().
+					Create(gomock.Any(), &godo.DropletCreateRequest{
+						Name:              "full-droplet",
+						Region:            "nyc2",
+						Size:              "gpu-h100x1-80gb",
+						Image:             godo.DropletCreateImage{Slug: "ubuntu-24-04-x64"},
+						Backups:           true,
+						IPv6:              true,
+						PrivateNetworking: true,
+						Monitoring:        true,
+						UserData:          "#cloud-config\npackage_update: true",
+						Volumes: []godo.DropletCreateVolume{
+							{ID: "vol-uuid-1"},
+							{ID: "vol-uuid-2"},
+						},
+						VPCUUID:          "vpc-uuid-123",
+						SubnetUUID:       "subnet-uuid-456",
+						WithDropletAgent: &withAgent,
+						PublicNetworking: &pubNet,
+						BackupPolicy: &godo.DropletBackupPolicyRequest{
+							Plan:    "weekly",
+							Weekday: "MON",
+							Hour:    &hour,
+						},
+						GPUPartitionMode: godo.GPUPartitionModeSPXNPS1,
+					}).
+					Return(testDroplet, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "Error on invalid GPUPartitionMode",
+			args: map[string]any{
+				"Name":             "gpu-droplet",
+				"Size":             "gpu-h100x1-80gb",
+				"ImageSlug":        "ubuntu-24-04-x64",
+				"Region":           "nyc2",
+				"GPUPartitionMode": "INVALID_MODE",
+			},
+			mockSetup:   func(m *MockDropletsService) {},
+			expectError: true,
+		},
+		{
+			name: "Error on invalid BackupPolicy",
+			args: map[string]any{
+				"Name":         "backup-droplet",
+				"Size":         "s-1vcpu-1gb",
+				"ImageSlug":    "ubuntu-24-04-x64",
+				"Region":       "nyc1",
+				"BackupPolicy": map[string]any{"hour": float64(99)},
+			},
+			mockSetup:   func(m *MockDropletsService) {},
+			expectError: true,
+		},
+		{
+			name: "Error on invalid Volumes",
+			args: map[string]any{
+				"Name":      "vol-droplet",
+				"Size":      "s-1vcpu-1gb",
+				"ImageSlug": "ubuntu-24-04-x64",
+				"Region":    "nyc1",
+				"Volumes":   "not-an-array",
+			},
+			mockSetup:   func(m *MockDropletsService) {},
+			expectError: true,
+		},
+		{
+			name: "Error on invalid PublicNetworking type",
+			args: map[string]any{
+				"Name":             "net-droplet",
+				"Size":             "s-1vcpu-1gb",
+				"ImageSlug":        "ubuntu-24-04-x64",
+				"Region":           "nyc1",
+				"PublicNetworking": "false",
+			},
+			mockSetup:   func(m *MockDropletsService) {},
+			expectError: true,
+		},
 	}
 
 	for _, tc := range tests {

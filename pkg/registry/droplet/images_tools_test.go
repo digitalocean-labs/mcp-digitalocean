@@ -218,13 +218,36 @@ func TestImageTool_updateImage(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "Successful update",
+			name: "Successful update name only",
 			args: map[string]any{"ID": 123.0, "Name": "new-name"},
 			setup: func(m *MockImagesService) {
 				m.EXPECT().Update(gomock.Any(), 123, &godo.ImageUpdateRequest{Name: "new-name"}).Return(image, nil, nil)
 			},
 		},
-		{name: "Missing Name", args: map[string]any{"ID": 123.0}, wantErr: true},
+		{
+			name: "Successful update all fields",
+			args: map[string]any{
+				"ID":           123.0,
+				"Name":         "new-name",
+				"Distribution": "Ubuntu",
+				"Description":  "updated description",
+			},
+			setup: func(m *MockImagesService) {
+				m.EXPECT().Update(gomock.Any(), 123, &godo.ImageUpdateRequest{
+					Name:         "new-name",
+					Distribution: "Ubuntu",
+					Description:  "updated description",
+				}).Return(image, nil, nil)
+			},
+		},
+		{
+			name: "Successful update description only",
+			args: map[string]any{"ID": 123.0, "Description": "only description"},
+			setup: func(m *MockImagesService) {
+				m.EXPECT().Update(gomock.Any(), 123, &godo.ImageUpdateRequest{Description: "only description"}).Return(image, nil, nil)
+			},
+		},
+		{name: "Missing all update fields", args: map[string]any{"ID": 123.0}, wantErr: true},
 		{name: "Missing ID", args: map[string]any{"Name": "new"}, wantErr: true},
 	}
 

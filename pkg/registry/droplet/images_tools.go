@@ -3,6 +3,7 @@ package droplet
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/digitalocean/godo"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -130,16 +131,18 @@ func (i *ImageTool) createImage(ctx context.Context, req mcp.CallToolRequest) (*
 	return imageOut.Result(image)
 }
 
-// updateImage updates an image's name.
+// updateImage updates an image's name, distribution, or description.
 func (i *ImageTool) updateImage(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := req.GetArguments()
 	id, err := requiredPositiveInt(args, "ID")
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	name, err := requiredString(args, "Name")
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+	name := strings.TrimSpace(stringArg(args, "Name"))
+	distribution := strings.TrimSpace(stringArg(args, "Distribution"))
+	description := strings.TrimSpace(stringArg(args, "Description"))
+	if name == "" && distribution == "" && description == "" {
+		return mcp.NewToolResultError("at least one of Name, Distribution, or Description must be provided"), nil
 	}
 
 	client, err := i.client(ctx)
@@ -148,7 +151,9 @@ func (i *ImageTool) updateImage(ctx context.Context, req mcp.CallToolRequest) (*
 	}
 
 	updateReq := &godo.ImageUpdateRequest{
-		Name: name,
+		Name:         name,
+		Distribution: distribution,
+		Description:  description,
 	}
 
 	image, _, err := client.Images.Update(ctx, id, updateReq)
@@ -229,9 +234,11 @@ func (i *ImageTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsToggle),
 				common.WithRisk(common.RiskLow),
 				imageOut.Schema(),
-				mcp.WithDescription("Update an image's name."),
+				mcp.WithDescription("Update an image's name, distribution, or description."),
 				mcp.WithNumber("ID", mcp.Required(), mcp.Description("Image ID")),
-				mcp.WithString("Name", mcp.Required(), mcp.Description("New name for the image")),
+				mcp.WithString("Name", mcp.Description("New name for the image")),
+				mcp.WithString("Distribution", mcp.Description("Distribution name for the image (e.g., Ubuntu)")),
+				mcp.WithString("Description", mcp.Description("New description for the image")),
 			),
 		},
 		{
