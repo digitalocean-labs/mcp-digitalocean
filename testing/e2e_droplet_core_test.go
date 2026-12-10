@@ -8,18 +8,59 @@ import (
 	"time"
 
 	"github.com/digitalocean/godo"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDropletLifecycle(t *testing.T) {
 	t.Parallel()
 
-	droplet := CreateTestDroplet(t, "mcp-e2e-test")
+	sshKeys := getSSHKeys(t)
+	region := selectRegion(t)
+	imageID, _ := getTestImage(t)
+	dropletName := fmt.Sprintf("mcp-e2e-test-%d", time.Now().Unix())
+
+	created := callTool[godo.Droplet](t, "droplet-create", map[string]any{
+		"Name":             dropletName,
+		"Size":             defaultDropletSize,
+		"ImageID":          imageID,
+		"Region":           region,
+		"Backup":           true,
+		"IPv6":             true,
+		"Monitoring":       true,
+		"UserData":         "#cloud-config\n",
+		"SSHKeys":          sshKeys,
+		"WithDropletAgent": true,
+		"PublicNetworking": true,
+		"BackupPolicy": map[string]any{
+			"plan":    "weekly",
+			"weekday": "SUN",
+			"hour":    4,
+		},
+	})
+	RegisterResourceCleanup(t, "droplet", float64(created.ID))
+
+	droplet := WaitForDropletActive(t, created.ID, dropletActiveTimeout)
+	require.Contains(t, droplet.Features, "ipv6")
+	require.Contains(t, droplet.Features, "droplet_agent")
+
+	var policy godo.DropletBackupPolicy
+	_, err := WaitForDropletCondition(t, droplet.ID, func(d *godo.Droplet) bool {
+		if d == nil {
+			return false
+		}
+		policy = callTool[godo.DropletBackupPolicy](t, "droplet-backup-policy", map[string]any{"ID": d.ID})
+		return policy.BackupPolicy != nil
+	}, resourcePollInterval, backupsEnableTimeout)
+	require.NoError(t, err, "Backup policy was not populated within timeout")
+	require.Equal(t, "weekly", policy.BackupPolicy.Plan)
+	require.Equal(t, "SUN", policy.BackupPolicy.Weekday)
+	require.Equal(t, 4, policy.BackupPolicy.Hour)
 
 	requireDropletListedViaMCPTool(t, droplet.ID)
 
 	DeleteResource(t, "droplet", droplet.ID)
 
-	err := WaitForDropletDeletion(t, droplet.ID, resourcePollInterval, dropletDeleteTimeout)
+	err = WaitForDropletDeletion(t, droplet.ID, resourcePollInterval, dropletDeleteTimeout)
 	if err != nil {
 		t.Logf("Warning: WaitForDropletDeletion failed: %v", err)
 	} else {
