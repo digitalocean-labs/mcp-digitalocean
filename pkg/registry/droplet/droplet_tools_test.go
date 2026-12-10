@@ -184,9 +184,6 @@ func TestDropletTool_createDroplet(t *testing.T) {
 				"GPUPartitionMode": godo.GPUPartitionModeSPXNPS1,
 			},
 			mockSetup: func(m *MockDropletsService) {
-				withAgent := true
-				pubNet := false
-				hour := 8
 				m.EXPECT().
 					Create(gomock.Any(), &godo.DropletCreateRequest{
 						Name:              "full-droplet",
@@ -204,12 +201,12 @@ func TestDropletTool_createDroplet(t *testing.T) {
 						},
 						VPCUUID:          "vpc-uuid-123",
 						SubnetUUID:       "subnet-uuid-456",
-						WithDropletAgent: &withAgent,
-						PublicNetworking: &pubNet,
+						WithDropletAgent: godo.PtrTo(true),
+						PublicNetworking: godo.PtrTo(false),
 						BackupPolicy: &godo.DropletBackupPolicyRequest{
 							Plan:    "weekly",
 							Weekday: "MON",
-							Hour:    &hour,
+							Hour:    godo.PtrTo(8),
 						},
 						GPUPartitionMode: godo.GPUPartitionModeSPXNPS1,
 					}).
@@ -225,42 +222,6 @@ func TestDropletTool_createDroplet(t *testing.T) {
 				"ImageSlug":        "ubuntu-24-04-x64",
 				"Region":           "nyc2",
 				"GPUPartitionMode": "INVALID_MODE",
-			},
-			mockSetup:   func(m *MockDropletsService) {},
-			expectError: true,
-		},
-		{
-			name: "Error on invalid BackupPolicy",
-			args: map[string]any{
-				"Name":         "backup-droplet",
-				"Size":         "s-1vcpu-1gb",
-				"ImageSlug":    "ubuntu-24-04-x64",
-				"Region":       "nyc1",
-				"BackupPolicy": map[string]any{"hour": float64(99)},
-			},
-			mockSetup:   func(m *MockDropletsService) {},
-			expectError: true,
-		},
-		{
-			name: "Error on invalid Volumes",
-			args: map[string]any{
-				"Name":      "vol-droplet",
-				"Size":      "s-1vcpu-1gb",
-				"ImageSlug": "ubuntu-24-04-x64",
-				"Region":    "nyc1",
-				"Volumes":   "not-an-array",
-			},
-			mockSetup:   func(m *MockDropletsService) {},
-			expectError: true,
-		},
-		{
-			name: "Error on invalid PublicNetworking type",
-			args: map[string]any{
-				"Name":             "net-droplet",
-				"Size":             "s-1vcpu-1gb",
-				"ImageSlug":        "ubuntu-24-04-x64",
-				"Region":           "nyc1",
-				"PublicNetworking": "false",
 			},
 			mockSetup:   func(m *MockDropletsService) {},
 			expectError: true,

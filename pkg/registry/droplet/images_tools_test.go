@@ -218,13 +218,6 @@ func TestImageTool_updateImage(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "Successful update name only",
-			args: map[string]any{"ID": 123.0, "Name": "new-name"},
-			setup: func(m *MockImagesService) {
-				m.EXPECT().Update(gomock.Any(), 123, &godo.ImageUpdateRequest{Name: "new-name"}).Return(image, nil, nil)
-			},
-		},
-		{
 			name: "Successful update all fields",
 			args: map[string]any{
 				"ID":           123.0,

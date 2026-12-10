@@ -128,8 +128,6 @@ func TestParseTags(t *testing.T) {
 }
 
 func TestOptionalBool(t *testing.T) {
-	trueVal := true
-	falseVal := false
 	for _, tc := range []struct {
 		name    string
 		args    map[string]any
@@ -138,8 +136,8 @@ func TestOptionalBool(t *testing.T) {
 	}{
 		{name: "missing", args: map[string]any{}, want: nil},
 		{name: "nil", args: map[string]any{"Flag": nil}, want: nil},
-		{name: "true", args: map[string]any{"Flag": true}, want: &trueVal},
-		{name: "false", args: map[string]any{"Flag": false}, want: &falseVal},
+		{name: "true", args: map[string]any{"Flag": true}, want: godo.PtrTo(true)},
+		{name: "false", args: map[string]any{"Flag": false}, want: godo.PtrTo(false)},
 		{name: "wrong type", args: map[string]any{"Flag": "true"}, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,7 +174,6 @@ func TestParseVolumes(t *testing.T) {
 }
 
 func TestParseBackupPolicy(t *testing.T) {
-	hour := 4
 	for _, tc := range []struct {
 		name    string
 		raw     any
@@ -187,7 +184,7 @@ func TestParseBackupPolicy(t *testing.T) {
 		{
 			name: "valid full",
 			raw:  map[string]any{"plan": "weekly", "weekday": "SUN", "hour": float64(4)},
-			want: &godo.DropletBackupPolicyRequest{Plan: "weekly", Weekday: "SUN", Hour: &hour},
+			want: &godo.DropletBackupPolicyRequest{Plan: "weekly", Weekday: "SUN", Hour: godo.PtrTo(4)},
 		},
 		{name: "not an object", raw: "weekly", wantErr: true},
 		{name: "empty object", raw: map[string]any{}, wantErr: true},

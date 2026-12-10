@@ -43,13 +43,6 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	backup := boolArg(args, "Backup")
-	ipv6 := boolArg(args, "IPv6")
-	privateNetworking := boolArg(args, "PrivateNetworking")
-	monitoring := boolArg(args, "Monitoring")
-	userData := stringArg(args, "UserData")
-	vpcUUID := stringArg(args, "VPCUUID")
-	subnetUUID := stringArg(args, "SubnetUUID")
 	gpuPartitionMode := strings.TrimSpace(stringArg(args, "GPUPartitionMode"))
 	if gpuPartitionMode != "" && gpuPartitionMode != godo.GPUPartitionModeSPXNPS1 && gpuPartitionMode != godo.GPUPartitionModeDPXNPS2 {
 		return mcp.NewToolResultError(fmt.Sprintf("GPUPartitionMode must be %s or %s", godo.GPUPartitionModeSPXNPS1, godo.GPUPartitionModeDPXNPS2)), nil
@@ -112,16 +105,16 @@ func (d *DropletTool) createDroplet(ctx context.Context, req mcp.CallToolRequest
 		Size:              size,
 		Image:             image,
 		Region:            region,
-		Backups:           backup,
-		IPv6:              ipv6,
-		PrivateNetworking: privateNetworking,
-		Monitoring:        monitoring,
-		UserData:          userData,
+		Backups:           boolArg(args, "Backup"),
+		IPv6:              boolArg(args, "IPv6"),
+		PrivateNetworking: boolArg(args, "PrivateNetworking"),
+		Monitoring:        boolArg(args, "Monitoring"),
+		UserData:          stringArg(args, "UserData"),
 		Volumes:           volumes,
 		SSHKeys:           sshKeys,
 		Tags:              tags,
-		VPCUUID:           vpcUUID,
-		SubnetUUID:        subnetUUID,
+		VPCUUID:           stringArg(args, "VPCUUID"),
+		SubnetUUID:        stringArg(args, "SubnetUUID"),
 		WithDropletAgent:  withDropletAgent,
 		BackupPolicy:      backupPolicy,
 		PublicNetworking:  publicNetworking,
