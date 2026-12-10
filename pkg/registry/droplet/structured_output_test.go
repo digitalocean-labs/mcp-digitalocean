@@ -123,7 +123,7 @@ func TestStructuredOutputForDropletListKeepsEveryField(t *testing.T) {
 		"id", "name", "memory", "vcpus", "disk", "region", "image", "size",
 		"size_slug", "backup_ids", "next_backup_window", "snapshot_ids",
 		"features", "locked", "status", "networks", "created_at", "kernel",
-		"tags", "volume_ids", "vpc_uuid",
+		"tags", "volume_ids", "vpc_uuid", "subnet_uuid",
 	} {
 		require.Contains(t, envelope.Droplets[0], field,
 			"droplet-list dropped %q, which it has always returned", field)
@@ -192,7 +192,22 @@ func TestStructuredOutputForSizeList(t *testing.T) {
 	mockSizes := NewMockSizesService(ctrl)
 	mockSizes.EXPECT().
 		List(gomock.Any(), &godo.ListOptions{Page: 1, PerPage: 50}).
-		Return([]godo.Size{{Slug: "s-1vcpu-1gb", Available: true, PriceMonthly: 5, Regions: []string{"nyc3"}}}, nil, nil).
+		Return([]godo.Size{{
+			Slug:         "gpu-h100x1-80gb",
+			Available:    true,
+			PriceMonthly: 2440,
+			Regions:      []string{"tor1"},
+			Description:  "H100x1",
+			GPUInfo: &godo.GPUInfo{
+				Count: 1,
+				Model: "nvidia_h100",
+				VRAM:  &godo.VRAM{Amount: 80, Unit: "gib"},
+			},
+			DiskInfo: []godo.DiskInfo{{
+				Type: "local",
+				Size: &godo.DiskSize{Amount: 720, Unit: "gib"},
+			}},
+		}}, nil, nil).
 		Times(1)
 
 	structured, text := callTool(t, setupSizesToolWithMock(mockSizes).Tools(), "size-list", map[string]any{})
@@ -202,8 +217,12 @@ func TestStructuredOutputForSizeList(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(structured, &envelope))
 	require.Len(t, envelope.Sizes, 1)
-	require.Equal(t, "s-1vcpu-1gb", envelope.Sizes[0].Slug)
-	require.Equal(t, float64(5), envelope.Sizes[0].PriceMonthly)
+	require.Equal(t, "gpu-h100x1-80gb", envelope.Sizes[0].Slug)
+	require.Equal(t, float64(2440), envelope.Sizes[0].PriceMonthly)
+	require.Equal(t, "H100x1", envelope.Sizes[0].Description)
+	require.NotNil(t, envelope.Sizes[0].GPUInfo)
+	require.Equal(t, "nvidia_h100", envelope.Sizes[0].GPUInfo.Model)
+	require.Len(t, envelope.Sizes[0].DiskInfo, 1)
 
 	var fromText []sizeSummary
 	require.NoError(t, json.Unmarshal([]byte(text), &fromText))
@@ -217,7 +236,15 @@ func TestStructuredOutputForImageList(t *testing.T) {
 	mockImages := NewMockImagesService(ctrl)
 	mockImages.EXPECT().
 		List(gomock.Any(), &godo.ListOptions{Page: 1, PerPage: 50}).
-		Return([]godo.Image{{ID: 1, Slug: "ubuntu-22-04-x64", Public: true}}, nil, nil).
+		Return([]godo.Image{{
+			ID:            1,
+			Slug:          "ubuntu-22-04-x64",
+			Public:        true,
+			SizeGigaBytes: 2.36,
+			Description:   "Ubuntu 22.04 LTS",
+			Tags:          []string{"base"},
+			Status:        "available",
+		}}, nil, nil).
 		Times(1)
 
 	tool := NewImageTool(func(context.Context) (*godo.Client, error) {
@@ -231,4 +258,8 @@ func TestStructuredOutputForImageList(t *testing.T) {
 	require.NoError(t, json.Unmarshal(structured, &envelope))
 	require.Len(t, envelope.Images, 1)
 	require.Equal(t, "ubuntu-22-04-x64", envelope.Images[0].Slug)
+	require.Equal(t, 2.36, envelope.Images[0].SizeGigaBytes)
+	require.Equal(t, "Ubuntu 22.04 LTS", envelope.Images[0].Description)
+	require.Equal(t, []string{"base"}, envelope.Images[0].Tags)
+	require.Equal(t, "available", envelope.Images[0].Status)
 }

@@ -299,7 +299,7 @@ func (d *DropletTool) Tools() []server.ServerTool {
 			Handler: d.enablePrivateNetworking,
 			Tool: mcp.NewTool("droplet-enable-private-net",
 				common.WithHints(common.HintsToggle),
-				common.WithRisk(common.RiskHigh),
+				common.WithRisk(common.RiskLow),
 				actionOut.Schema(),
 				mcp.WithDescription("Enable private networking on a droplet"),
 				mcp.WithNumber("ID", mcp.Required(), mcp.Description("ID of the droplet")),
