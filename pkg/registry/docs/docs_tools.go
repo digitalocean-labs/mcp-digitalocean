@@ -29,7 +29,7 @@ const (
 // facts rather than commands so clients do not treat it as injection.
 const ServerInstructions = "DigitalOcean launches, renames, and retires products often, so prior knowledge of its product names, features, pricing, and limits may be out of date. " +
 	"For example, Gradient AI Platform features are now documented as Inference and Managed Agents. " +
-	"The docs tools read the current published documentation at docs.digitalocean.com: docs-search and docs-find-for-service locate pages, and docs-get-page returns a page's content with its last-modified date."
+	"The docs tools read the current published documentation at docs.digitalocean.com: docs-search and docs-find-for-service locate pages, docs-get-page returns a page's content with its last-modified date, and docs-region-availability lists where products and plans are offered."
 
 func parseLimit(args map[string]any, def int) int {
 	limit, ok := args["Limit"].(float64)
@@ -475,6 +475,18 @@ func (d *DocsTool) Tools() []server.ServerTool {
 				common.WithRisk(common.RiskLow),
 				mcp.WithDescription("Extract and categorize all outbound documentation links from a specific docs page. Returns links grouped by type (how-to, reference, support, getting-started, concept, details). Use this to discover related pages and navigate the docs graph."),
 				mcp.WithString("URL", mcp.Required(), mcp.Description("Full URL or path of the docs page to extract links from (e.g., https://docs.digitalocean.com/products/app-platform/how-to/manage-domains/ or /products/app-platform/how-to/manage-domains/)")),
+			),
+		},
+		{
+			Handler: d.regionAvailability,
+			Tool: mcp.NewTool(
+				"docs-region-availability",
+				common.WithHints(common.HintsRead),
+				common.WithRisk(common.RiskLow),
+				regionAvailabilityOut.Schema(),
+				mcp.WithDescription("Look up where DigitalOcean products and plans are offered, by datacenter, region, or Paperspace datacenter, from the data behind the docs Regional Availability page. Pass Product to see every location a product or plan lists, Location to see what a location offers, or both to check one product in one place. Each row has a provenance that says how it is maintained. The response quotes the file's definitions of those provenances and its description, which says what a location the row does not list means. Call with no arguments to list the products and plans."),
+				mcp.WithString("Product", mcp.Description("Product or plan to look up, matched against product and plan names (e.g., \"gpu droplets\", \"h100\", \"postgresql\", \"kubernetes\", \"spaces cold storage\"). Common names such as \"block storage\" and \"k8s\" also work. Omit to cover every product.")),
+				mcp.WithString("Location", mcp.Description("Datacenter slug (e.g., \"nyc3\"), region slug (e.g., \"nyc\", which covers its datacenters), or Paperspace datacenter slug (e.g., \"ny2\"). Omit to list every location.")),
 			),
 		},
 	}

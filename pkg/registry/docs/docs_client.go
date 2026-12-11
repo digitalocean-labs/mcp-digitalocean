@@ -155,6 +155,9 @@ type DocsService interface {
 	// ContentExcerpts returns a query-focused excerpt of the page body for
 	// each entry it can resolve, keyed by canonical URL. Best effort.
 	ContentExcerpts(ctx context.Context, entries []DocsEntry, query string) map[string]string
+	// GetAvailability returns the published regional availability facts
+	// file with the locations file it references.
+	GetAvailability() (*Availability, error)
 }
 
 // DocsClient fetches and searches DigitalOcean documentation.

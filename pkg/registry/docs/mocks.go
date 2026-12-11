@@ -115,6 +115,21 @@ func (mr *MockDocsServiceMockRecorder) FindTroubleshootPage(symptom any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindTroubleshootPage", reflect.TypeOf((*MockDocsService)(nil).FindTroubleshootPage), symptom)
 }
 
+// GetAvailability mocks base method.
+func (m *MockDocsService) GetAvailability() (*Availability, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAvailability")
+	ret0, _ := ret[0].(*Availability)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAvailability indicates an expected call of GetAvailability.
+func (mr *MockDocsServiceMockRecorder) GetAvailability() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAvailability", reflect.TypeOf((*MockDocsService)(nil).GetAvailability))
+}
+
 // GetDocsIndex mocks base method.
 func (m *MockDocsService) GetDocsIndex() (*DocsIndex, error) {
 	m.ctrl.T.Helper()
