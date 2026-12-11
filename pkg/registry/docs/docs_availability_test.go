@@ -166,7 +166,7 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "paperspace datacenter is a known location",
 			args:     map[string]any{"Location": "ny2"},
-			contains: []string{"(1 of 1 rows)", "paperspace/machines"},
+			contains: []string{"Paperspace rows listed in ny2 (1 of 1 Paperspace rows)", "paperspace/machines"},
 			excludes: []string{"Not listed in ny2", "kubernetes/doks-clusters"},
 		},
 		{
@@ -211,7 +211,7 @@ func TestRegionAvailability(t *testing.T) {
 		{
 			name:     "service alias when no row matches every word",
 			args:     map[string]any{"Product": "block storage"},
-			contains: []string{`No row matches every word of "block storage", so these are the rows in the volumes group`, "volumes/standard-volumes"},
+			contains: []string{`No row matches every word of "block storage", so it was read as the volumes group.`, "volumes/standard-volumes"},
 		},
 		{
 			name:     "alias inside a longer name is not used",
@@ -366,7 +366,9 @@ func TestRegionAvailabilitySchemaDescriptions(t *testing.T) {
 		"A datacenter covers itself and its region.",
 		"Returned when the call has no arguments.",
 		"for each provenance",
-		"when no row matched every word of Product",
+		"(k8s or doks for kubernetes)",
+		"Set only when Product is given: a Location-only query covers rows of the location's own kind.",
+		"Whether they list the queried location is unknown so they are not in rows or unlisted.",
 		"The row lists no locations anywhere",
 		"so they are not in rows or unlisted",
 	} {
@@ -426,4 +428,116 @@ func TestAliasGroups(t *testing.T) {
 	} {
 		require.Equal(t, want, aliasGroups(query, rows), query)
 	}
+}
+
+func TestGetAvailabilityLocationsReference(t *testing.T) {
+	withRef := func(ref string) string {
+		return strings.Replace(testAvailabilityJSON, `"schema_version": "1.0",`, `"schema_version": "1.0", "locations": "`+ref+`",`, 1)
+	}
+	handler := func(availability string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case availabilityPath:
+				_, _ = w.Write([]byte(availability))
+			case "/facts/v1/other-locations.json":
+				_, _ = w.Write([]byte(testLocationsJSON))
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	}
+
+	for _, ref := range []string{"/facts/v1/other-locations.json", "other-locations.json", "https://docs.digitalocean.com/facts/v1/other-locations.json"} {
+		a, err := newHandlerClient(handler(withRef(ref))).GetAvailability()
+		require.NoError(t, err, ref)
+		require.Len(t, a.Locations.Regions, 3, ref)
+	}
+
+	// The default path is not used when the file names another one.
+	_, err := newHandlerClient(handler(withRef("/facts/v1/missing.json"))).GetAvailability()
+	require.ErrorContains(t, err, "missing.json: HTTP 404")
+
+	_, err = newHandlerClient(handler(withRef("https://example.com/locations.json"))).GetAvailability()
+	require.ErrorContains(t, err, "refusing to fetch")
+}
+
+// TestRegionAvailabilityServiceAndLocationKinds adds rows to the shared
+// fixture: a second Kubernetes plan and a row of a location type this
+// server does not read.
+func TestRegionAvailabilityServiceAndLocationKinds(t *testing.T) {
+	a := loadTestAvailability(t)
+	a.Rows = append(a.Rows,
+		AvailabilityRow{ID: "kubernetes/v5-worker-nodes", Group: "kubernetes", GroupTitle: "Kubernetes", Plan: "V5 Worker Nodes", LocationType: "datacenters", Provenance: "curated",
+			Locations: []AvailabilityLocation{{Location: "atl1", Status: "full"}}},
+		AvailabilityRow{ID: "edge/cdn", Group: "edge", GroupTitle: "Edge", Plan: "CDN", LocationType: "edge", Provenance: "curated",
+			Locations: []AvailabilityLocation{{Location: "nyc1", Status: "full"}}},
+	)
+	call := func(args map[string]any) (string, RegionAvailabilityResult) {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		mock := NewMockDocsService(ctrl)
+		mock.EXPECT().GetAvailability().Return(a, nil)
+		resp, err := setupDocsToolWithMock(mock).regionAvailability(t.Context(), mcp.CallToolRequest{
+			Params: mcp.CallToolParams{Arguments: args},
+		})
+		require.NoError(t, err)
+		require.False(t, resp.IsError)
+		requireMatchesOutputSchema(t, resp.StructuredContent)
+		encoded, err := json.Marshal(resp.StructuredContent)
+		require.NoError(t, err)
+		var result RegionAvailabilityResult
+		require.NoError(t, json.Unmarshal(encoded, &result))
+		return resp.Content[0].(mcp.TextContent).Text, result
+	}
+
+	// A service name gets the whole service, not only the row named after it.
+	text, result := call(map[string]any{"Product": "doks"})
+	require.Contains(t, text, `"doks" is a common name for the kubernetes group, so every row in it is included`)
+	require.Contains(t, text, "kubernetes/doks-clusters")
+	require.Contains(t, text, "kubernetes/v5-worker-nodes")
+	require.Equal(t, []string{"kubernetes"}, result.MatchedGroups)
+
+	// A longer name is not the alias, and a group already matched in full
+	// says nothing about aliases.
+	text, result = call(map[string]any{"Product": "doks clusters"})
+	require.NotContains(t, text, "kubernetes/v5-worker-nodes")
+	require.Empty(t, result.MatchedGroups)
+	text, result = call(map[string]any{"Product": "kubernetes"})
+	require.Contains(t, text, "kubernetes/v5-worker-nodes")
+	require.NotContains(t, text, "common name")
+	require.Empty(t, result.MatchedGroups)
+
+	// The alias rows go through the location filter like any other.
+	text, result = call(map[string]any{"Product": "doks", "Location": "atl1"})
+	require.Contains(t, text, "(1 of 2 matching rows list atl or atl1)")
+	require.Equal(t, []UnlistedRow{{ID: "kubernetes/doks-clusters", Provenance: "api_checked"}}, result.Unlisted)
+
+	// A row of an unknown location type is shown without a Location...
+	text, _ = call(map[string]any{"Product": "cdn"})
+	require.Contains(t, text, "listed by edge")
+
+	// ...but with one it is neither listed nor unlisted, and it is never
+	// filed as the other kind.
+	for _, location := range []string{"nyc1", "ny2"} {
+		text, result = call(map[string]any{"Product": "cdn", "Location": location})
+		require.Contains(t, text, "Left out because this server does not read their location type, so it can't tell whether they list "+location+": edge/cdn (edge).")
+		require.NotContains(t, text, "Every row matching")
+		require.Equal(t, []string{"edge/cdn"}, result.UnknownKind)
+		require.Empty(t, result.OtherKind)
+		require.Empty(t, result.Rows)
+		require.Empty(t, result.Unlisted)
+	}
+	text, result = call(map[string]any{"Location": "nyc1"})
+	require.Contains(t, text, "DigitalOcean rows listed in nyc1")
+	require.Contains(t, text, "edge/cdn (edge)")
+	require.Equal(t, []string{"edge/cdn"}, result.UnknownKind)
+	for _, row := range result.Unlisted {
+		require.NotEqual(t, "edge/cdn", row.ID)
+	}
+
+	// A location whose kind has no rows says so instead of quoting an empty Product.
+	a.Rows = a.Rows[:1]
+	text, result = call(map[string]any{"Location": "ny2"})
+	require.Equal(t, "No row in the published file is listed by Paperspace datacenters, so none list ny2.", text)
+	require.Empty(t, result.OtherKind)
 }

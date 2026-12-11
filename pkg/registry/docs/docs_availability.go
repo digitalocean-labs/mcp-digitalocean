@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	neturl "net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -25,11 +27,13 @@ const (
 // Availability is the published regional availability facts file. Each row
 // carries a provenance key defined by the file itself in Provenance. What a
 // location a row does not list means is in Description, which the tool
-// quotes alongside the provenance definitions.
+// quotes alongside the provenance definitions. LocationsURL is the file's
+// reference to the locations file its row slugs come from.
 type Availability struct {
 	SchemaVersion string              `json:"schema_version"`
 	Description   string              `json:"description"`
 	Source        string              `json:"source"`
+	LocationsURL  string              `json:"locations"`
 	Provenance    map[string]string   `json:"provenance"`
 	Statuses      map[string]string   `json:"statuses"`
 	Rows          []AvailabilityRow   `json:"rows"`
@@ -81,8 +85,9 @@ type RegionAvailabilityResult struct {
 	Product       string            `json:"product,omitempty"`
 	Location      string            `json:"location,omitempty"`
 	Covers        []string          `json:"covers,omitempty" jsonschema:"description=Location slugs the Location query covers. A region covers its datacenters. A datacenter covers itself and its region."`
-	OtherKind     []string          `json:"other_location_kind,omitempty" jsonschema:"description=Ids of matching rows listed by the other kind of location (Paperspace or DigitalOcean). They cannot list the queried location so they are not in rows or unlisted."`
-	MatchedGroups []string          `json:"matched_groups,omitempty" jsonschema:"description=Row groups found through a common product name when no row matched every word of Product"`
+	OtherKind     []string          `json:"other_location_kind,omitempty" jsonschema:"description=Ids of matching rows listed by the other kind of location (Paperspace or DigitalOcean). They cannot list the queried location so they are not in rows or unlisted. Set only when Product is given: a Location-only query covers rows of the location's own kind."`
+	UnknownKind   []string          `json:"unknown_location_type,omitempty" jsonschema:"description=Ids of matching rows whose location_type this server does not read. Whether they list the queried location is unknown so they are not in rows or unlisted."`
+	MatchedGroups []string          `json:"matched_groups,omitempty" jsonschema:"description=Row groups included in full because Product is a common name for the service (k8s or doks for kubernetes)"`
 	Rows          []AvailabilityRow `json:"rows,omitempty"`
 	Unlisted      []UnlistedRow     `json:"unlisted,omitempty"`
 	Products      []ProductRef      `json:"products,omitempty" jsonschema:"description=Every product and plan. Returned when the call has no arguments."`
@@ -138,22 +143,45 @@ func (d *DocsClient) GetAvailability() (*Availability, error) {
 		return nil, fmt.Errorf("%s has no rows", availabilityPath)
 	}
 
-	body, err = d.fetch(docsBase + locationsPath)
+	placesURL, err := resolveLocationsURL(availability.LocationsURL)
+	if err != nil {
+		return nil, err
+	}
+	// fetch refuses any URL off the docs origin, so the reference can't send
+	// the server anywhere else.
+	body, err = d.fetch(placesURL)
 	if err != nil {
 		return nil, err
 	}
 	var places AvailabilityPlaces
 	if err := json.Unmarshal([]byte(body), &places); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", locationsPath, err)
+		return nil, fmt.Errorf("failed to parse %s: %w", placesURL, err)
 	}
-	if err := checkFactsSchema(locationsPath, places.SchemaVersion); err != nil {
+	if err := checkFactsSchema(placesURL, places.SchemaVersion); err != nil {
 		return nil, err
 	}
 	if len(places.Datacenters) == 0 && len(places.Regions) == 0 && len(places.Paperspace) == 0 {
-		return nil, fmt.Errorf("%s has no locations", locationsPath)
+		return nil, fmt.Errorf("%s has no locations", placesURL)
 	}
 	availability.Locations = &places
 	return &availability, nil
+}
+
+// resolveLocationsURL resolves the availability file's locations reference
+// against the file's own URL. A file without one uses the v1 locations file.
+func resolveLocationsURL(ref string) (string, error) {
+	if ref == "" {
+		return docsBase + locationsPath, nil
+	}
+	base, err := neturl.Parse(docsBase + availabilityPath)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := base.Parse(ref)
+	if err != nil {
+		return "", fmt.Errorf("%s has an unreadable locations reference %q: %w", availabilityPath, ref, err)
+	}
+	return resolved.String(), nil
 }
 
 // normalizeTerms lowercases text and splits it on anything that is not a
@@ -276,10 +304,11 @@ var availabilityAliasOverrides = map[string]string{
 
 // aliasGroups returns the availability group a service alias names when the
 // whole Product, less filler words, is that alias: "block storage" is
-// volumes and "k8s" is kubernetes. It is the fallback when no row matches
-// every word. A longer name that only contains an alias gets nothing, since
-// "serverless inference" is not Functions and "database backups" is not the
-// database engines.
+// volumes and "k8s" and "doks" are kubernetes. The whole group is included
+// along with any row that matches every word, since a row whose plan carries
+// the name ("DOKS Clusters") is only part of the service. A longer name that
+// only contains an alias gets nothing, since "serverless inference" is not
+// Functions and "database backups" is not the database engines.
 func aliasGroups(product string, rows []AvailabilityRow) []string {
 	name := strings.Join(productTerms(product), " ")
 	for alias, slug := range serviceAliases {
@@ -299,10 +328,42 @@ func aliasGroups(product string, rows []AvailabilityRow) []string {
 	return nil
 }
 
-// paperspaceLocationType is the location_type of rows listed by Paperspace
-// datacenter. Paperspace and DigitalOcean slugs never appear on the same
-// row, so a row of one kind says nothing about a location of the other.
-const paperspaceLocationType = "paperspace"
+// The kinds of location a row can be listed by. Paperspace and DigitalOcean
+// slugs never appear on the same row, so a row of one kind says nothing
+// about a location of the other.
+const (
+	kindDigitalOcean = "digitalocean"
+	kindPaperspace   = "paperspace"
+)
+
+// locationKind maps a row's location_type to its kind of location. It
+// returns "" for a type added to the schema after this server was written,
+// since the server can't tell what that type's absence means.
+func locationKind(locationType string) string {
+	switch locationType {
+	case "datacenters", "regions":
+		return kindDigitalOcean
+	case "paperspace":
+		return kindPaperspace
+	}
+	return ""
+}
+
+// kindLabel names a kind of location in response text.
+func kindLabel(kind string) string {
+	if kind == kindPaperspace {
+		return "Paperspace"
+	}
+	return "DigitalOcean"
+}
+
+// kindLocations names the locations a kind of row is listed by.
+func kindLocations(kind string) string {
+	if kind == kindPaperspace {
+		return "Paperspace datacenters"
+	}
+	return "DigitalOcean datacenters and regions"
+}
 
 // resolveLocation expands a location query to the slugs it covers: a region
 // slug covers the region and its datacenters, and a datacenter slug covers
@@ -476,52 +537,82 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	}
 
 	terms := productTerms(product)
+	// A Product that is a service's common name also gets the rest of that
+	// service's group. matched_groups is reported only when that added rows.
+	var viaAlias []string
+	if product != "" {
+		viaAlias = aliasGroups(product, a.Rows)
+	}
 	var matched []AvailabilityRow
+	directCount := 0
 	for _, row := range a.Rows {
 		// A Product with no terms left ("+", "DigitalOcean") must match
 		// nothing rather than every row.
-		if product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms)) {
+		direct := product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms))
+		if direct {
+			directCount++
+		}
+		if direct || slices.Contains(viaAlias, row.Group) {
 			matched = append(matched, row)
 		}
 	}
-	var viaAlias []string
-	if product != "" && len(matched) == 0 {
-		viaAlias = aliasGroups(product, a.Rows)
-		for _, row := range a.Rows {
-			for _, group := range viaAlias {
-				if row.Group == group {
-					matched = append(matched, row)
-					break
-				}
-			}
-		}
+	if len(matched) == directCount {
+		viaAlias = nil
 	}
+	aliasText := aliasNote(product, viaAlias, directCount > 0)
+
 	// Rows listed by the other kind of location can't list this one, so they
 	// are neither listed nor unlisted here. With a Product they are named, so
-	// the answer can't read as a no-match.
-	var otherKind []string
-	otherKindName := "Paperspace datacenters"
+	// the answer can't read as a no-match. Rows of a location type this server
+	// doesn't read are named with or without a Product.
+	loc := strings.ToLower(location)
+	queryKind, otherKindOf := kindDigitalOcean, kindPaperspace
 	if paperspace {
-		otherKindName = "DigitalOcean datacenters and regions"
+		queryKind, otherKindOf = kindPaperspace, kindDigitalOcean
 	}
+	var otherKind []string
+	var unknownRows []AvailabilityRow
 	if covered != nil && len(matched) > 0 {
 		var inScope []AvailabilityRow
 		for _, row := range matched {
-			if (row.LocationType == paperspaceLocationType) == paperspace {
+			switch locationKind(row.LocationType) {
+			case queryKind:
 				inScope = append(inScope, row)
-			} else if product != "" {
-				// A Location-only query covers one kind by definition, so
-				// naming every row of the other kind would be noise.
-				otherKind = append(otherKind, row.ID)
+			case "":
+				unknownRows = append(unknownRows, row)
+			default:
+				if product != "" {
+					// A Location-only query covers one kind by definition, so
+					// naming every row of the other kind would be noise.
+					otherKind = append(otherKind, row.ID)
+				}
 			}
 		}
 		if len(inScope) == 0 {
-			text := fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them: %s. Call again without Location to see where they are offered.", product, otherKindName, strings.ToLower(location), strings.Join(otherKind, ", "))
-			if len(viaAlias) > 0 {
-				text = fmt.Sprintf("No row matches every word of %q, so it was read as the %s group. ", product, strings.Join(viaAlias, ", ")) + text
+			var text string
+			switch {
+			case product == "":
+				text = fmt.Sprintf("No row in the published file is listed by %s, so none list %s.", kindLocations(queryKind), loc)
+			case len(otherKind) > 0 && len(unknownRows) == 0:
+				text = fmt.Sprintf("Every row matching %q is listed by %s, so %s does not apply to them: %s.", product, kindLocations(otherKindOf), loc, strings.Join(otherKind, ", "))
+			default:
+				text = fmt.Sprintf("No row matching %q is listed by %s, so none list %s.", product, kindLocations(queryKind), loc)
+				if len(otherKind) > 0 {
+					text += fmt.Sprintf(" Listed by %s: %s.", kindLocations(otherKindOf), strings.Join(otherKind, ", "))
+				}
+			}
+			if len(unknownRows) > 0 {
+				text += " " + unknownKindNote(unknownRows, loc)
+			}
+			if product != "" {
+				text += " Call again without Location to see where they are offered."
+			}
+			if aliasText != "" {
+				text = aliasText + " " + text
 			}
 			result := newRegionAvailabilityResult(a, product, location, covered)
 			result.OtherKind = otherKind
+			result.UnknownKind = rowIDs(unknownRows)
 			result.MatchedGroups = viaAlias
 			return regionAvailabilityOut.ResultWithText(text, result)
 		}
@@ -544,25 +635,25 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 	result := newRegionAvailabilityResult(a, product, location, covered)
 	result.MatchedGroups = viaAlias
 	result.OtherKind = otherKind
+	result.UnknownKind = rowIDs(unknownRows)
 	var sb strings.Builder
 	used := make(map[string]bool)
 	switch {
 	case covered == nil:
 		fmt.Fprintf(&sb, "Regional availability for %q (%d rows):\n\n", product, len(listed))
 	case product == "":
-		fmt.Fprintf(&sb, "Products and plans listed in %s (%d of %d rows):\n\n", strings.ToLower(location), len(listed), len(matched))
+		fmt.Fprintf(&sb, "%s rows listed in %s (%d of %d %s rows):\n\n", kindLabel(queryKind), loc, len(listed), len(matched), kindLabel(queryKind))
 	default:
-		fmt.Fprintf(&sb, "Regional availability for %q in %s (%d of %d matching rows list %s):\n\n", product, strings.ToLower(location), len(listed), len(matched), joinOr(result.Covers))
+		fmt.Fprintf(&sb, "Regional availability for %q in %s (%d of %d matching rows list %s):\n\n", product, loc, len(listed), len(matched), joinOr(result.Covers))
 	}
 	if len(otherKind) > 0 {
-		fmt.Fprintf(&sb, "Left out because they are listed by %s: %s.\n\n", otherKindName, strings.Join(otherKind, ", "))
+		fmt.Fprintf(&sb, "Left out because they are listed by %s: %s.\n\n", kindLocations(otherKindOf), strings.Join(otherKind, ", "))
 	}
-	if len(viaAlias) > 0 {
-		noun := "group"
-		if len(viaAlias) > 1 {
-			noun = "groups"
-		}
-		fmt.Fprintf(&sb, "No row matches every word of %q, so these are the rows in the %s %s that the name refers to.\n\n", product, strings.Join(viaAlias, ", "), noun)
+	if len(unknownRows) > 0 {
+		sb.WriteString(unknownKindNote(unknownRows, loc) + "\n\n")
+	}
+	if aliasText != "" {
+		sb.WriteString(aliasText + "\n\n")
 	}
 	for _, row := range listed {
 		writeAvailabilityRow(&sb, a, row, covered)
@@ -650,4 +741,38 @@ func joinOr(slugs []string) string {
 		return slugs[0] + " or " + slugs[1]
 	}
 	return strings.Join(slugs[:len(slugs)-1], ", ") + ", or " + slugs[len(slugs)-1]
+}
+
+// aliasNote says how a service alias shaped the match, or returns "" when
+// it didn't.
+func aliasNote(product string, groups []string, direct bool) string {
+	if len(groups) == 0 {
+		return ""
+	}
+	noun := "group"
+	if len(groups) > 1 {
+		noun = "groups"
+	}
+	names := strings.Join(groups, ", ")
+	if !direct {
+		return fmt.Sprintf("No row matches every word of %q, so it was read as the %s %s.", product, names, noun)
+	}
+	return fmt.Sprintf("%q is a common name for the %s %s, so every row in it is included, not only rows that match the name.", product, names, noun)
+}
+
+// unknownKindNote names rows whose location type this server doesn't read.
+func unknownKindNote(rows []AvailabilityRow, location string) string {
+	names := make([]string, len(rows))
+	for i, row := range rows {
+		names[i] = fmt.Sprintf("%s (%s)", row.ID, row.LocationType)
+	}
+	return fmt.Sprintf("Left out because this server does not read their location type, so it can't tell whether they list %s: %s.", location, strings.Join(names, ", "))
+}
+
+func rowIDs(rows []AvailabilityRow) []string {
+	var ids []string
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	return ids
 }
