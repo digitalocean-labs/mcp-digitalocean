@@ -17,9 +17,19 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `ImageSlug` (string, optional): Slug of the image to use (e.g., `ubuntu-22-04-x64`, `wordpress-20-04`). Use this for 1-click marketplace app images; slugs can be discovered via the `marketplace-1-click-list` tool. Mutually exclusive with `ImageID`.  
   - `Region` (string, required): Slug of the region (e.g., `nyc3`)  
   - `Backup` (boolean, optional, default: false): Enable backups  
+  - `IPv6` (boolean, optional, default: false): Enable IPv6 networking  
+  - `PrivateNetworking` (boolean, optional, default: false): Enable legacy private networking (deprecated; prefer `VPCUUID`)  
   - `Monitoring` (boolean, optional, default: false): Enable monitoring  
+  - `UserData` (string, optional): Cloud-init user data script or configuration  
+  - `Volumes` (array of strings, optional): Block storage volume IDs to attach to the droplet  
   - `SSHKeys` (array of strings, optional): SSH key IDs (e.g., `"12345"`) or fingerprints (e.g., `"aa:bb:..."`) to add to the droplet  
-  - `Tags` (array of strings, optional): Tag names to apply to the droplet
+  - `Tags` (array of strings, optional): Tag names to apply to the droplet  
+  - `VPCUUID` (string, optional): UUID of the VPC to create the droplet in  
+  - `SubnetUUID` (string, optional): UUID of the subnet to create the droplet in  
+  - `WithDropletAgent` (boolean, optional): Whether to install the DigitalOcean agent for monitoring  
+  - `BackupPolicy` (object, optional): Backup policy configuration (`plan`, `weekday`, `hour`) when `Backup` is enabled  
+  - `PublicNetworking` (boolean, optional): Whether to enable public networking (set to `false` for private-only droplets)  
+  - `GPUPartitionMode` (string, optional): GPU partition mode (`PARTITION_MODE_SPX_NPS1` or `PARTITION_MODE_DPX_NPS2`; omit for full GPU)
 
 - **droplet-delete**  
   Delete a Droplet.  
@@ -205,10 +215,12 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   - `Description` (string, optional): Description of the image
   - `Tags` (array, optional): Tags to apply
 
-- **image-update** Update an image's name.
+- **image-update** Update an image's name, distribution, or description. At least one of `Name`, `Distribution`, or `Description` must be provided.
   **Arguments:**
   - `ID` (number, required): Image ID
-  - `Name` (string, required): New name for the image
+  - `Name` (string, optional): New name for the image
+  - `Distribution` (string, optional): Distribution name for the image (e.g., Ubuntu)
+  - `Description` (string, optional): New description for the image
 
 - **image-delete** Delete an image or snapshot.
   **Arguments:**

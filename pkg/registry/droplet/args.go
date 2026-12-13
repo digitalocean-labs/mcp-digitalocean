@@ -65,6 +65,18 @@ func boolArg(args map[string]any, key string) bool {
 	return b
 }
 
+func optionalBool(args map[string]any, key string) (*bool, error) {
+	raw, ok := args[key]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	b, ok := raw.(bool)
+	if !ok {
+		return nil, fmt.Errorf("%s must be a boolean", key)
+	}
+	return &b, nil
+}
+
 func paginationOpts(args map[string]any, defaultPage, defaultPerPage int) *godo.ListOptions {
 	page, ok := positiveInt(args["Page"])
 	if !ok {
@@ -134,4 +146,61 @@ func parseTags(raw any) ([]string, error) {
 		tags = append(tags, s)
 	}
 	return tags, nil
+}
+
+func parseVolumes(raw any) ([]godo.DropletCreateVolume, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid Volumes: must be an array of volume IDs")
+	}
+	volumes := make([]godo.DropletCreateVolume, 0, len(list))
+	for _, item := range list {
+		s, ok := item.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("invalid Volumes: items must be non-empty volume ID strings")
+		}
+		volumes = append(volumes, godo.DropletCreateVolume{ID: strings.TrimSpace(s)})
+	}
+	return volumes, nil
+}
+
+func parseBackupPolicy(raw any) (*godo.DropletBackupPolicyRequest, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	obj, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid BackupPolicy: must be an object")
+	}
+
+	var policy godo.DropletBackupPolicyRequest
+	if v, ok := obj["plan"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("invalid BackupPolicy.plan: must be a non-empty string")
+		}
+		policy.Plan = strings.TrimSpace(s)
+	}
+	if v, ok := obj["weekday"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("invalid BackupPolicy.weekday: must be a non-empty string")
+		}
+		policy.Weekday = strings.TrimSpace(s)
+	}
+	if v, ok := obj["hour"]; ok && v != nil {
+		f, ok := v.(float64)
+		if !ok || math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < 0 || f > 23 {
+			return nil, fmt.Errorf("invalid BackupPolicy.hour: must be an integer between 0 and 23")
+		}
+		h := int(f)
+		policy.Hour = &h
+	}
+	if policy.Plan == "" && policy.Weekday == "" && policy.Hour == nil {
+		return nil, fmt.Errorf("invalid BackupPolicy: must specify at least one of plan, weekday, or hour")
+	}
+	return &policy, nil
 }
