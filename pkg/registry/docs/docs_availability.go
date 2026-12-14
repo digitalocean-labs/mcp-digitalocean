@@ -15,8 +15,11 @@ import (
 )
 
 const (
-	availabilityPath = "/facts/v1/availability.json"
-	locationsPath    = "/facts/v1/locations.json"
+	availabilityPath     = "/facts/v1/availability.json"
+	locationsPath        = "/facts/v1/locations.json"
+	availabilityCacheKey = "facts:availability"
+	spotGroup            = "spot-gpu-droplets"
+	spotCapacityPageURL  = "https://docs.digitalocean.com/products/droplets/details/spot-gpu-capacity/"
 
 	// availabilitySchemaMajor is the facts schema major version this tool
 	// reads. The docs site keeps additive changes in v1 and publishes
@@ -116,55 +119,95 @@ type ProductRef struct {
 var regionAvailabilityOut = common.NewObjectOutput[RegionAvailabilityResult]()
 
 func checkFactsSchema(name, version string) error {
-	major, _, _ := strings.Cut(version, ".")
-	if major != availabilitySchemaMajor {
+	major, minor, hasDot := strings.Cut(version, ".")
+	if !hasDot || major != availabilitySchemaMajor || minor == "" {
 		return fmt.Errorf("%s has schema_version %q; this server reads %s.x", name, version, availabilitySchemaMajor)
 	}
 	return nil
 }
 
-// GetAvailability loads the regional availability facts file and the
-// locations file it references. Both are cached like docs pages.
+// validateAvailability checks the minimum row contract before caching a facts
+// snapshot. An intentionally empty locations array ("locations": []) is valid,
+// while an omitted or null locations field is a broken publish.
+func validateAvailability(a *Availability) error {
+	if len(a.Rows) == 0 {
+		return fmt.Errorf("%s has no rows", availabilityPath)
+	}
+	for i, row := range a.Rows {
+		if row.ID == "" || row.Group == "" || row.LocationType == "" {
+			return fmt.Errorf("%s row %d is missing a required id, group, or location_type", availabilityPath, i)
+		}
+		if row.Locations == nil {
+			return fmt.Errorf("%s row %q is missing its locations array", availabilityPath, row.ID)
+		}
+		for j, cell := range row.Locations {
+			if cell.Location == "" || cell.Status == "" {
+				return fmt.Errorf("%s row %q location %d is missing location or status", availabilityPath, row.ID, j)
+			}
+		}
+	}
+	return nil
+}
+
+// GetAvailability loads and validates the regional availability facts file and
+// the locations file it references as a single cached snapshot. Invalid or
+// incomplete payloads are rejected before caching.
 func (d *DocsClient) GetAvailability() (*Availability, error) {
-	body, err := d.fetch(docsBase + availabilityPath)
-	if err != nil {
-		return nil, err
-	}
-	var availability Availability
-	if err := json.Unmarshal([]byte(body), &availability); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", availabilityPath, err)
-	}
-	if err := checkFactsSchema(availabilityPath, availability.SchemaVersion); err != nil {
-		return nil, err
-	}
-	// An empty file is a broken publish, not an answer: reporting "no match"
-	// would tell an agent that a product is offered nowhere.
-	if len(availability.Rows) == 0 {
-		return nil, fmt.Errorf("%s has no rows", availabilityPath)
+	if cached, ok := d.cache.get(availabilityCacheKey); ok {
+		return cached.(*Availability), nil
 	}
 
-	placesURL, err := resolveLocationsURL(availability.LocationsURL)
+	result, err, _ := d.fetchGroup.Do(availabilityCacheKey, func() (any, error) {
+		if cached, ok := d.cache.get(availabilityCacheKey); ok {
+			return cached, nil
+		}
+
+		body, err := d.fetchUncached(docsBase + availabilityPath)
+		if err != nil {
+			return nil, err
+		}
+		var availability Availability
+		if err := json.Unmarshal([]byte(body), &availability); err != nil {
+			return nil, fmt.Errorf("failed to parse %s: %w", availabilityPath, err)
+		}
+		if err := checkFactsSchema(availabilityPath, availability.SchemaVersion); err != nil {
+			return nil, err
+		}
+		// An empty or incomplete file is a broken publish, not an answer:
+		// reporting "no match" or zero locations would tell an agent that a
+		// product is offered nowhere.
+		if err := validateAvailability(&availability); err != nil {
+			return nil, err
+		}
+
+		placesURL, err := resolveLocationsURL(availability.LocationsURL)
+		if err != nil {
+			return nil, err
+		}
+		// fetchUncached refuses any URL off the docs origin, so the reference
+		// can't send the server anywhere else.
+		body, err = d.fetchUncached(placesURL)
+		if err != nil {
+			return nil, err
+		}
+		var places AvailabilityPlaces
+		if err := json.Unmarshal([]byte(body), &places); err != nil {
+			return nil, fmt.Errorf("failed to parse %s: %w", placesURL, err)
+		}
+		if err := checkFactsSchema(placesURL, places.SchemaVersion); err != nil {
+			return nil, err
+		}
+		if len(places.Datacenters) == 0 && len(places.Regions) == 0 && len(places.Paperspace) == 0 {
+			return nil, fmt.Errorf("%s has no locations", placesURL)
+		}
+		availability.Locations = &places
+		d.cache.set(availabilityCacheKey, &availability, pageCacheTTL)
+		return &availability, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	// fetch refuses any URL off the docs origin, so the reference can't send
-	// the server anywhere else.
-	body, err = d.fetch(placesURL)
-	if err != nil {
-		return nil, err
-	}
-	var places AvailabilityPlaces
-	if err := json.Unmarshal([]byte(body), &places); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", placesURL, err)
-	}
-	if err := checkFactsSchema(placesURL, places.SchemaVersion); err != nil {
-		return nil, err
-	}
-	if len(places.Datacenters) == 0 && len(places.Regions) == 0 && len(places.Paperspace) == 0 {
-		return nil, fmt.Errorf("%s has no locations", placesURL)
-	}
-	availability.Locations = &places
-	return &availability, nil
+	return result.(*Availability), nil
 }
 
 // resolveLocationsURL resolves the availability file's locations reference
@@ -451,6 +494,9 @@ func writeAvailabilityRow(sb *strings.Builder, a *Availability, row Availability
 	for _, label := range order {
 		fmt.Fprintf(sb, "- %s: %s\n", label, strings.Join(plain[label], ", "))
 	}
+	if row.Group == spotGroup {
+		fmt.Fprintf(sb, "- Note: Spot GPU rows show where plans are offered, not live Spot capacity; check %s or the live API for current capacity.\n", spotCapacityPageURL)
+	}
 	sb.WriteByte('\n')
 }
 
@@ -536,30 +582,46 @@ func (d *DocsTool) regionAvailability(_ context.Context, req mcp.CallToolRequest
 		}
 	}
 
-	terms := productTerms(product)
-	// A Product that is a service's common name also gets the rest of that
-	// service's group. matched_groups is reported only when that added rows.
-	var viaAlias []string
-	if product != "" {
-		viaAlias = aliasGroups(product, a.Rows)
-	}
+	// An exact published row ID matches only that row, so IDs returned by an
+	// earlier call round-trip cleanly instead of also matching rows whose IDs
+	// extend the same words (such as v100 and v100-32g).
 	var matched []AvailabilityRow
-	directCount := 0
-	for _, row := range a.Rows {
-		// A Product with no terms left ("+", "DigitalOcean") must match
-		// nothing rather than every row.
-		direct := product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms))
-		if direct {
-			directCount++
-		}
-		if direct || slices.Contains(viaAlias, row.Group) {
-			matched = append(matched, row)
+	var viaAlias []string
+	var aliasText string
+	exactID := false
+	if product != "" {
+		for _, row := range a.Rows {
+			if strings.EqualFold(row.ID, product) {
+				matched = []AvailabilityRow{row}
+				exactID = true
+				break
+			}
 		}
 	}
-	if len(matched) == directCount {
-		viaAlias = nil
+	if !exactID {
+		terms := productTerms(product)
+		// A Product that is a service's common name also gets the rest of that
+		// service's group. matched_groups is reported only when that added rows.
+		if product != "" {
+			viaAlias = aliasGroups(product, a.Rows)
+		}
+		directCount := 0
+		for _, row := range a.Rows {
+			// A Product with no terms left ("+", "DigitalOcean") must match
+			// nothing rather than every row.
+			direct := product == "" || (len(terms) > 0 && rowMatchesProduct(row, terms))
+			if direct {
+				directCount++
+			}
+			if direct || slices.Contains(viaAlias, row.Group) {
+				matched = append(matched, row)
+			}
+		}
+		if len(matched) == directCount {
+			viaAlias = nil
+		}
+		aliasText = aliasNote(product, viaAlias, directCount > 0)
 	}
-	aliasText := aliasNote(product, viaAlias, directCount > 0)
 
 	// Rows listed by the other kind of location can't list this one, so they
 	// are neither listed nor unlisted here. With a Product they are named, so

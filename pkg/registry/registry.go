@@ -280,8 +280,12 @@ func Register(logger *slog.Logger, s *server.MCPServer, getClient getClientFn, s
 		}
 	}
 
+	needsClient := false
 	for _, svc := range servicesToActivate {
 		logger.Debug(fmt.Sprintf("Registering tool and resources for service: %s", svc))
+		if svc != "docs" {
+			needsClient = true
+		}
 		switch svc {
 		case "apps":
 			if err := registerAppTools(s, getClient); err != nil {
@@ -384,9 +388,13 @@ func Register(logger *slog.Logger, s *server.MCPServer, getClient getClientFn, s
 		}
 	}
 
-	// Common tools are always registered because they provide common functionality for all services such as region resources
-	if err := registerCommonTools(s, getClient); err != nil {
-		return fmt.Errorf("failed to register common tools: %w", err)
+	// Common tools call the DigitalOcean API (such as region-list), so only
+	// register them when at least one API-backed service is enabled. A
+	// docs-only server can run anonymously without credentials.
+	if needsClient {
+		if err := registerCommonTools(s, getClient); err != nil {
+			return fmt.Errorf("failed to register common tools: %w", err)
+		}
 	}
 
 	return nil

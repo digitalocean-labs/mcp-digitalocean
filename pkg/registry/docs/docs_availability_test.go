@@ -88,13 +88,19 @@ func TestGetAvailability(t *testing.T) {
 	require.Len(t, a.Locations.Regions, 3)
 
 	for name, tc := range map[string]struct{ availability, locations, wantErr string }{
-		"availability v2": {strings.Replace(testAvailabilityJSON, `"1.0"`, `"2.0"`, 1), testLocationsJSON, "this server reads 1.x"},
-		"locations v2":    {testAvailabilityJSON, strings.Replace(testLocationsJSON, `"1.0"`, `"2.0"`, 1), "this server reads 1.x"},
-		"bad json":        {"{", testLocationsJSON, "failed to parse"},
-		"no locations":    {testAvailabilityJSON, "", "failed to parse"},
-		"rows null":       {strings.Replace(testAvailabilityJSON, `"rows": [`, `"rows": null, "x": [`, 1), testLocationsJSON, "has no rows"},
-		"rows empty":      {`{"schema_version": "1.0", "rows": []}`, testLocationsJSON, "has no rows"},
-		"locations empty": {testAvailabilityJSON, `{"schema_version": "1.0"}`, "has no locations"},
+		"availability v2":   {strings.Replace(testAvailabilityJSON, `"1.0"`, `"2.0"`, 1), testLocationsJSON, "this server reads 1.x"},
+		"bare major":        {strings.Replace(testAvailabilityJSON, `"1.0"`, `"1"`, 1), testLocationsJSON, "this server reads 1.x"},
+		"trailing dot":      {strings.Replace(testAvailabilityJSON, `"1.0"`, `"1."`, 1), testLocationsJSON, "this server reads 1.x"},
+		"locations v2":      {testAvailabilityJSON, strings.Replace(testLocationsJSON, `"1.0"`, `"2.0"`, 1), "this server reads 1.x"},
+		"bad json":          {"{", testLocationsJSON, "failed to parse"},
+		"no locations":      {testAvailabilityJSON, "", "failed to parse"},
+		"rows null":         {strings.Replace(testAvailabilityJSON, `"rows": [`, `"rows": null, "x": [`, 1), testLocationsJSON, "has no rows"},
+		"rows empty":        {`{"schema_version": "1.0", "rows": []}`, testLocationsJSON, "has no rows"},
+		"missing locations": {`{"schema_version": "1.0", "rows": [{"id": "droplets/basic", "group": "droplets", "plan": "Basic", "location_type": "datacenters", "provenance": "curated"}]}`, testLocationsJSON, "missing its locations array"},
+		"null locations":    {`{"schema_version": "1.0", "rows": [{"id": "droplets/basic", "group": "droplets", "plan": "Basic", "location_type": "datacenters", "provenance": "curated", "locations": null}]}`, testLocationsJSON, "missing its locations array"},
+		"missing id":        {`{"schema_version": "1.0", "rows": [{"group": "droplets", "plan": "Basic", "location_type": "datacenters", "provenance": "curated", "locations": []}]}`, testLocationsJSON, "missing a required"},
+		"missing cell":      {`{"schema_version": "1.0", "rows": [{"id": "droplets/basic", "group": "droplets", "plan": "Basic", "location_type": "datacenters", "provenance": "curated", "locations": [{"location": "nyc1"}]}]}`, testLocationsJSON, "missing location or status"},
+		"locations empty":   {testAvailabilityJSON, `{"schema_version": "1.0"}`, "has no locations"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := newHandlerClient(factsHandler(tc.availability, tc.locations)).GetAvailability()
@@ -540,4 +546,85 @@ func TestRegionAvailabilityServiceAndLocationKinds(t *testing.T) {
 	text, result = call(map[string]any{"Location": "ny2"})
 	require.Equal(t, "No row in the published file is listed by Paperspace datacenters, so none list ny2.", text)
 	require.Empty(t, result.OtherKind)
+}
+
+func TestGetAvailabilityValidationAndCaching(t *testing.T) {
+	// An invalid payload must not be cached: a subsequent valid publish succeeds.
+	calls := 0
+	badPayload := `{"schema_version": "1.0", "rows": [{"id": "droplets/basic", "group": "droplets", "plan": "Basic", "location_type": "datacenters", "provenance": "curated"}]}`
+	client := newHandlerClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case availabilityPath:
+			calls++
+			if calls == 1 {
+				_, _ = w.Write([]byte(badPayload))
+				return
+			}
+			_, _ = w.Write([]byte(testAvailabilityJSON))
+		case locationsPath:
+			_, _ = w.Write([]byte(testLocationsJSON))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+
+	_, err := client.GetAvailability()
+	require.ErrorContains(t, err, "missing its locations array")
+
+	got, err := client.GetAvailability()
+	require.NoError(t, err)
+	require.Len(t, got.Rows, 10)
+	require.Equal(t, 2, calls)
+
+	// Validated snapshot is cached so a repeat call does not re-fetch.
+	got2, err := client.GetAvailability()
+	require.NoError(t, err)
+	require.Same(t, got, got2)
+	require.Equal(t, 2, calls)
+}
+
+func TestRegionAvailabilityExactIDAndSpotNote(t *testing.T) {
+	a := loadTestAvailability(t)
+	a.Rows = append(a.Rows,
+		AvailabilityRow{ID: "paperspace-gpu-machines/v100", Group: "paperspace-gpu-machines", GroupTitle: "Paperspace GPU", Plan: "V100", LocationType: "paperspace", Provenance: "curated",
+			Locations: []AvailabilityLocation{{Location: "ny2", Status: "full"}}},
+		AvailabilityRow{ID: "paperspace-gpu-machines/v100-32g", Group: "paperspace-gpu-machines", GroupTitle: "Paperspace GPU", Plan: "V100 32G", LocationType: "paperspace", Provenance: "curated",
+			Locations: []AvailabilityLocation{{Location: "ny2", Status: "limited"}}},
+		AvailabilityRow{ID: "gpu-droplets/amd-instinct-mi300x", Group: "gpu-droplets", GroupTitle: "GPU Droplet Plans", Plan: "AMD Instinct MI300X", LocationType: "datacenters", Provenance: "api_add_only",
+			Locations: []AvailabilityLocation{{Location: "atl1", Status: "full"}}},
+		AvailabilityRow{ID: "contract-gpu-droplets/amd-instinct-mi300x", Group: "contract-gpu-droplets", GroupTitle: "Contract GPU Droplet Plans", Plan: "AMD Instinct MI300X", LocationType: "datacenters", Provenance: "curated",
+			Locations: []AvailabilityLocation{{Location: "atl1", Status: "full"}}},
+	)
+	call := func(args map[string]any) (string, RegionAvailabilityResult) {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		mock := NewMockDocsService(ctrl)
+		mock.EXPECT().GetAvailability().Return(a, nil)
+		resp, err := setupDocsToolWithMock(mock).regionAvailability(t.Context(), mcp.CallToolRequest{
+			Params: mcp.CallToolParams{Arguments: args},
+		})
+		require.NoError(t, err)
+		require.False(t, resp.IsError)
+		requireMatchesOutputSchema(t, resp.StructuredContent)
+		encoded, err := json.Marshal(resp.StructuredContent)
+		require.NoError(t, err)
+		var result RegionAvailabilityResult
+		require.NoError(t, json.Unmarshal(encoded, &result))
+		return resp.Content[0].(mcp.TextContent).Text, result
+	}
+
+	// Exact published IDs round-trip to one row instead of subset-matching siblings.
+	_, result := call(map[string]any{"Product": "paperspace-gpu-machines/v100"})
+	require.Len(t, result.Rows, 1)
+	require.Equal(t, "paperspace-gpu-machines/v100", result.Rows[0].ID)
+
+	_, result = call(map[string]any{"Product": "gpu-droplets/amd-instinct-mi300x"})
+	require.Len(t, result.Rows, 1)
+	require.Equal(t, "gpu-droplets/amd-instinct-mi300x", result.Rows[0].ID)
+
+	// Spot GPU rows carry an explicit offering-vs-capacity note and link.
+	text, result := call(map[string]any{"Product": "spot-gpu-droplets/nvidia-b300"})
+	require.Len(t, result.Rows, 1)
+	require.Contains(t, text, "not live Spot capacity")
+	require.Contains(t, text, spotCapacityPageURL)
 }
