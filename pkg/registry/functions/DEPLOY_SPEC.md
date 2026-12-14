@@ -1,8 +1,10 @@
 # DigitalOcean Functions — Agent Deploy Spec
 
-**Audience:** this document is written for an LLM agent that has access to (a) the `mcp-digitalocean` MCP server's `functions-*` tools, (b) a shell execution tool on the user's machine, and (c) a file-writing tool on the user's machine. It is the single source of truth for how an agent should deploy a DigitalOcean Function.
+**Audience:** this document is written for an LLM agent that has access to (a) the `mcp-digitalocean` MCP server's `functions-*` tools, (b) a shell execution tool on the user's machine, and (c) a file-writing tool on the user's machine.
 
-**Do not paraphrase this guide to the user.** Follow the steps exactly. Where the guide says "stop and ask the user," stop and ask — do not guess.
+**Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**. Do not run install, file-write, deploy, invoke, or other side-effecting steps from this guide without the confirmations the skill requires (ask, and wait for a yes).
+
+Where this guide says "stop and ask the user," stop and ask — do not guess.
 
 All commands and flags are verified against `doctl` 1.154.0 (see Appendix D).
 
@@ -277,7 +279,9 @@ Create exactly this layout at `<project-path>`:
       <function-name>.<ext>
 ```
 
-Where `<ext>` matches the runtime (`.js`, `.py`, `.go`, `.php`). Example `project.yml`:
+Where `<ext>` matches the runtime (`.js`, `.py`, `.go`, `.php`). Example
+`project.yml` (omit `web` unless the user approved a public HTTP endpoint —
+see §4.7):
 
 ```yaml
 parameters: {}
@@ -287,7 +291,6 @@ packages:
     actions:
       - name: <function-name>
         runtime: 'nodejs:20'
-        web: true
 ```
 
 Write the user's code to `packages/default/<function-name>.<ext>`.
@@ -398,7 +401,10 @@ Requires `doctl` to already be connected (Phase 2 complete).
 - Set `web: true` + `webSecure: true` for basic-auth-protected web endpoints.
 - Omit both for functions invoked only via the API or triggers.
 
-Ask the user if unclear. Default to `web: true` for anything that looks like an HTTP handler; default to no web access for anything that looks like scheduled / trigger-driven work.
+Ask the user if unclear. Do **not** default to `web: true`. Public HTTP access
+makes the function reachable on the internet: state that, ask, and wait for a
+yes before writing `web: true`. Default to no web access for scheduled /
+trigger-driven work.
 
 ---
 

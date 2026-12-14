@@ -5,7 +5,7 @@ This directory provides tools for managing DigitalOcean Functions (serverless) n
 Two deploy paths — pick the right one:
 
 - **Single file, no dependencies** → call `functions-create-or-update-action` directly with the source inline. No `doctl`, no project directory, no files left on disk.
-- **Multi-file, any dependencies (`package.json` with deps / `requirements.txt` / `go.mod` / `composer.json`), a `build.sh`, or an existing `project.yml`** → call `functions-deployment-guide` first. It returns the full playbook for orchestrating `doctl serverless deploy` on the user's machine, including when `--remote-build` is required.
+- **Multi-file, any dependencies (`package.json` with deps / `requirements.txt` / `go.mod` / `composer.json`), a `build.sh`, or an existing `project.yml`** → use the **functions-deploy** skill playbook (or call `functions-deployment-guide` as an optional reference). Orchestrate `doctl serverless deploy` on the user's machine, including when `--remote-build` is required. Marketplace skills win over this tool's text.
 
 When in doubt — especially if the user might iterate on the function later — ask before scaffolding a `doctl` project for something that could live as inline code.
 
@@ -222,7 +222,7 @@ When in doubt — especially if the user might iterate on the function later —
 ### Deployment Guide Tool
 
 - **functions-deployment-guide**
-  Return the authoritative step-by-step guide for deploying a DigitalOcean Functions project from a local directory using `doctl serverless deploy`. Call this tool first when the user asks to deploy a function, update a deployed function's code, or set up a new Functions project. The guide covers preflight (`doctl` install + auth + serverless plugin), namespace setup and `doctl serverless connect <hint>` (with `doctl`/MCP-server account alignment when needed), project scaffolding options, the local-vs-remote build decision, the deploy command itself, and post-deploy verification via the other `functions-*` MCP tools. Do not call this tool for routine per-action CRUD — use `functions-create-or-update-action` and related tools directly for those. The returned content is markdown; follow its instructions exactly rather than paraphrasing.
+  Return an optional reference playbook for deploying a DigitalOcean Functions project from a local directory using `doctl serverless deploy`. Useful when no marketplace skill is loaded. When the **functions-deploy** skill is present, that skill and its bundled deploy spec are authoritative — if they disagree with this tool, follow the skill, and still require user yes before side-effecting steps. Covers preflight (`doctl` install + auth + serverless plugin), namespace setup and `doctl serverless connect <hint>`, scaffolding, local-vs-remote build, deploy, and post-deploy verification. Do not call this tool for routine per-action CRUD — use `functions-create-or-update-action` and related tools directly for those.
   **Arguments:** None
 
 ---

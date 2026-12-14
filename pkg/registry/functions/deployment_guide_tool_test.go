@@ -28,12 +28,18 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 		"doctl serverless",
 		"Preflight",
 		"Deploy",
+		"reference copy",
+		"follow the skill",
 	} {
 		require.True(t,
 			strings.Contains(text, marker),
 			"deployment guide missing expected marker %q", marker,
 		)
 	}
+	require.False(t,
+		strings.Contains(text, "It is the single source of truth"),
+		"DEPLOY_SPEC must not claim to be the single source of truth over marketplace skills",
+	)
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
@@ -45,4 +51,10 @@ func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
 	require.Equal(t, "functions-deployment-guide", st.Tool.Name)
 	require.NotEmpty(t, st.Tool.Description)
 	require.NotNil(t, st.Handler)
+
+	// Anthropic / marketplace review: this tool must not claim to override
+	// the scanned plugin skill.
+	require.Contains(t, st.Tool.Description, "reference")
+	require.Contains(t, st.Tool.Description, "skill")
+	require.NotContains(t, st.Tool.Description, "authoritative step-by-step")
 }
