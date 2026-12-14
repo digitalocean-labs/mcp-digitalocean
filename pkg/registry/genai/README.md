@@ -4,7 +4,7 @@ This package provides MCP tools for DigitalOcean's GenAI platform.
 
 The package contains three sets of tools under `genai-evaluation`:
 
-**Agent Evaluation (Legacy)** — evaluate deployed agents end-to-end:
+**Agent Evaluation** — evaluate deployed agents end-to-end:
 - List available evaluation metrics
 - Manage evaluation datasets (upload CSV files)
 - Create and update evaluation test cases
@@ -24,7 +24,7 @@ The package contains three sets of tools under `genai-evaluation`:
 - Create and monitor simulation runs against candidate agents
 - Inspect episodes and trajectory transcripts
 
-## Agent Evaluations (Legacy)
+## Agent Evaluations
 
 These tools evaluate deployed agents end-to-end.
 
