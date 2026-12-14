@@ -2,8 +2,6 @@
 
 This package provides MCP tools for DigitalOcean's GenAI platform.
 
-## Overview
-
 The package contains three sets of tools under `genai-evaluation`:
 
 **Agent Evaluation** — evaluate deployed agents end-to-end:
@@ -26,9 +24,11 @@ The package contains three sets of tools under `genai-evaluation`:
 - Create and monitor simulation runs against candidate agents
 - Inspect episodes and trajectory transcripts
 
-## Tools
+## Agent Evaluations
 
-### Atomic Tools (One API Call Each)
+These tools evaluate deployed agents end-to-end.
+
+### Atomic Tools
 
 #### `genai-list-evaluation-metrics`
 Lists all available evaluation metrics that can be used in test cases.
@@ -188,7 +188,7 @@ Gets the status and results of an evaluation run.
 }
 ```
 
-### High-Level Orchestrated Tool
+### Orchestrated Workflow Tool
 
 #### `genai-run-evaluation-workflow`
 Runs a complete end-to-end evaluation workflow. This tool orchestrates all the steps:
@@ -239,7 +239,7 @@ At least one of `agent_uuids` or `agent_deployment_names` must be provided.
 }
 ```
 
-## Dataset CSV Format
+### Dataset CSV Format
 
 Evaluation datasets must be CSV files with:
 - A `query` column containing JSON objects as strings
@@ -252,9 +252,9 @@ query,expected_output
 "{\"question\": \"What is the capital of France?\"}","Paris"
 ```
 
-## Workflow Example
+### Workflow Examples
 
-### Using Atomic Tools (Step-by-Step)
+#### Using Atomic Tools (Step-by-Step)
 
 ```
 1. List metrics to see available options:
@@ -286,7 +286,7 @@ query,expected_output
      evaluation_run_uuid: "<uuid from step 4>"
 ```
 
-### Using the Orchestrated Workflow Tool (All-in-One)
+#### Using the Orchestrated Workflow Tool (All-in-One)
 
 ```
 genai-run-evaluation-workflow
@@ -301,7 +301,7 @@ genai-run-evaluation-workflow
   poll_interval_seconds: 5
 ```
 
-## CSV Validation
+### CSV Validation
 
 The CSV dataset is validated to ensure:
 1. File has `.csv` extension
@@ -311,7 +311,7 @@ The CSV dataset is validated to ensure:
 
 If validation fails, a detailed error message is returned describing the issue.
 
-## Error Handling
+### Error Handling
 
 All tools return structured error messages. Errors from API calls are wrapped with context about which step failed:
 
@@ -327,7 +327,7 @@ For workflow tool, errors include the step number:
 "step 7: evaluation polling timed out"
 ```
 
-## Metric Categories
+### Metric Categories
 
 Available metric categories (when filtering in workflow tool):
 - `METRIC_CATEGORY_CORRECTNESS`: Correctness and accuracy metrics
@@ -336,7 +336,7 @@ Available metric categories (when filtering in workflow tool):
 - `METRIC_CATEGORY_CONTEXT_QUALITY`: Context and retrieval quality metrics
 - `METRIC_CATEGORY_MODEL_FIT`: Model fit and performance metrics
 
-## Evaluation Run Status Values
+### Evaluation Run Status Values
 
 - `EVALUATION_RUN_QUEUED`: Run is waiting to start
 - `EVALUATION_RUN_RUNNING`: Run is currently executing
@@ -349,18 +349,14 @@ Available metric categories (when filtering in workflow tool):
 
 Terminal statuses: `SUCCESSFUL`, `FAILED`, `CANCELLED`, `PARTIALLY_SUCCESSFUL`
 
----
-
-# Model Evaluation Tools
+## Model Evaluations
 
 These tools evaluate raw models directly (not full agent deployments). They use the `/v2/genai/model_evaluation*` API endpoints.
 
-## Key Concepts
+### Key Concepts
 
 - **Candidate Model**: The model being evaluated.
 - **Judge Model**: An LLM that scores the candidate model's responses.
-
-## Tools
 
 ### Atomic Tools
 
@@ -632,7 +628,7 @@ Run a complete model evaluation workflow: upload dataset, create run, and poll f
 }
 ```
 
-## Model Evaluation Dataset Format
+### Dataset Format
 
 Model evaluation datasets accept **CSV** or **JSONL**:
 
@@ -651,9 +647,9 @@ What is the capital of France?,Paris
 {"input":"What is the capital of France?","ground_truth":"Paris"}
 ```
 
-## Model Evaluation Workflow Examples
+### Workflow Examples
 
-### Using Atomic Tools (Step-by-Step)
+#### Using Atomic Tools (Step-by-Step)
 
 ```
 1. Upload dataset:
@@ -682,7 +678,7 @@ What is the capital of France?,Paris
      eval_run_uuid: "<uuid from step 3>"
 ```
 
-### Using the Orchestrated Workflow (All-in-One)
+#### Using the Orchestrated Workflow (All-in-One)
 
 ```
 # First call — preview; post prompt_for_user and wait for yes in chat
@@ -703,7 +699,7 @@ genai-model-eval-run-workflow
   poll_interval_seconds: 5
 ```
 
-## Model Evaluation Run Status Values
+### Run Status Values
 
 - `QUEUED`: Run is waiting to start
 - `RUNNING_DATASET`: Processing dataset queries through the candidate model
@@ -716,13 +712,11 @@ genai-model-eval-run-workflow
 
 Terminal statuses: `SUCCESSFUL`, `FAILED`, `CANCELLED`, `PARTIALLY_SUCCESSFUL`
 
----
-
-# Simulation Tools
+## Simulations
 
 These tools run multi-turn agent simulations. A **scenario set** defines what to test; a **simulation run** executes that set against a candidate agent; each execution produces a **episode** with a transcript (**trajectory**) and judge verdict.
 
-## Scenario Set Tools
+### Scenario Set Tools
 
 #### `genai-simulation-list-scenario-sets`
 List team-owned scenario sets. Optional filters: `search`, `statuses`, `page`, `per_page`.
@@ -752,7 +746,7 @@ Update `name` and/or replace `scenarios` (at least one required).
 #### `genai-simulation-delete-scenario-set`
 Delete a scenario set. Requires `confirm_deletion: true` after explicit user consent.
 
-## Scenario Library Tools
+### Scenario Library Tools
 
 #### `genai-simulation-list-scenario-library`
 List platform-curated library entries. Optional: `category`, `search`, pagination.
@@ -763,7 +757,7 @@ List scenarios inside a library entry (`library_scenario_uuid` required).
 #### `genai-simulation-create-scenario-set-from-library`
 Materialize a library entry into a team-owned scenario set. Required: `library_scenario_uuid`. Optional: `name`.
 
-## Simulation Run Tools
+### Simulation Run Tools
 
 #### `genai-simulation-create-run`
 Create a run. Required: `scenario_set_uuid`, `agent_uuid`. Optional: `name`, `agent_deployment_uuid`, `agent_name`, `user_simulator_model_uuid`, `judge_model_uuid`, `user_simulator_config`, `exploration_budget`, `max_turns`, `metric_uuids`, `star_metric`.
@@ -783,7 +777,7 @@ Cancel an in-progress run. Requires `confirm_cancel: true` after explicit user c
 #### `genai-simulation-delete-run`
 Delete a run. Requires `confirm_deletion: true` after explicit user consent.
 
-## Episode Tools
+### Episode Tools
 
 #### `genai-simulation-list-episodes`
 List episodes for a run (`run_uuid` required). Optional filters: `scenario_uuid`, `statuses`, `verdicts`, `search`, pagination.
@@ -797,7 +791,7 @@ Get parsed trajectory JSON (messages, tool calls, judge result, metrics).
 #### `genai-simulation-get-episode-trajectory-url`
 Get a short-lived presigned download URL for the trajectory file.
 
-## Simulation Workflow Example
+### Workflow Example
 
 ```
 # 1. Create or reuse a scenario set
@@ -824,14 +818,14 @@ genai-simulation-get-episode-trajectory
   episode_uuid: "<from list>"
 ```
 
-## Scenario Set Status Values
+### Scenario Set Status Values
 
 - `SCENARIO_SET_STATUS_GENERATING`
 - `SCENARIO_SET_STATUS_READY`
 - `SCENARIO_SET_STATUS_FAILED`
 - `SCENARIO_SET_STATUS_CANCELLED`
 
-## Simulation Run Status Values
+### Simulation Run Status Values
 
 - `SIMULATION_RUN_STATUS_PENDING`
 - `SIMULATION_RUN_STATUS_RUNNING`
@@ -841,7 +835,7 @@ genai-simulation-get-episode-trajectory
 - `SIMULATION_RUN_STATUS_FAILED`
 - `SIMULATION_RUN_STATUS_CANCELLED`
 
-## Episode Verdict Values
+### Episode Verdict Values
 
 - `SIMULATION_EPISODE_VERDICT_SUCCESS`
 - `SIMULATION_EPISODE_VERDICT_FAILURE`
