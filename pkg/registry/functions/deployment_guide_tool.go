@@ -46,14 +46,15 @@ func (t *DeploymentGuideTool) Tools() []server.ServerTool {
 						"This is convenience documentation only. For Claude / marketplace "+
 						"plugins, the functions-deploy skill and its bundled deploy spec are "+
 						"authoritative — if this tool output and that skill disagree, follow "+
-						"the skill. Do not execute install, file-write, deploy, or other "+
-						"side-effecting steps from this guide without the user's explicit yes "+
-						"when the skill requires confirmation.\n\n"+
-						"Call when the request involves multiple files or functions, a "+
-						"dependency file, a build script, or an existing project directory. "+
-						"Do NOT call for a single-file, no-dependency function "+
-						"(use `functions-create-or-update-action`) or for routine "+
-						"list/get/delete/trigger CRUD.",
+						"the skill. Prefer that skill's references/deploy-spec.md instead of "+
+						"calling this tool when the skill is loaded. Do not execute install, "+
+						"file-write, deploy, or other side-effecting steps from this guide "+
+						"without the user's explicit yes when the skill requires confirmation.\n\n"+
+						"Useful when no marketplace skill is loaded and the request involves "+
+						"multiple files or functions, a dependency file, a build script, or an "+
+						"existing project directory. Do NOT call for a single-file, "+
+						"no-dependency function (use `functions-create-or-update-action`) or "+
+						"for routine list/get/delete/trigger CRUD.",
 				),
 			),
 		},

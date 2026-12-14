@@ -40,6 +40,12 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 		strings.Contains(text, "It is the single source of truth"),
 		"DEPLOY_SPEC must not claim to be the single source of truth over marketplace skills",
 	)
+	require.False(t,
+		strings.Contains(text, "nodejs:20") || strings.Contains(text, "go:1.22"),
+		"DEPLOY_SPEC must not recommend unsupported runtimes nodejs:20 or go:1.22",
+	)
+	require.Contains(t, text, "Do not use `php:8.0`")
+	require.Contains(t, text, "wait for a yes before running it")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
@@ -56,5 +62,7 @@ func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
 	// the scanned plugin skill.
 	require.Contains(t, st.Tool.Description, "reference")
 	require.Contains(t, st.Tool.Description, "skill")
+	require.Contains(t, st.Tool.Description, "when no marketplace skill is loaded")
 	require.NotContains(t, st.Tool.Description, "authoritative step-by-step")
+	require.NotContains(t, st.Tool.Description, "Call when the request")
 }
