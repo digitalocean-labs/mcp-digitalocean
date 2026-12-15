@@ -421,7 +421,7 @@ HTTP-shaped handlers until the user confirms public (or basic-auth via a
 
 **What `--remote-build` actually does.** It specifies *where* the build step runs (DigitalOcean-managed runtime container vs. the user's machine). It does **not** by itself cause a build step to exist. A build step only runs when the deployer finds a recognized build trigger in a function's directory — see the dominance rule in Section 4.3. Without a trigger, the deployer produces a passthrough zip regardless of whether `--remote-build` is passed. This is the single most common reason a deploy appears to succeed but the function is broken at cold-start.
 
-Before choosing local vs. remote, confirm that each function with third-party deps has a valid build trigger for its runtime (Python / PHP need `build.sh`; Node.js needs `package.json` or `build.sh`; Go needs `go.mod`). If any function is missing the right trigger, **fix Section 4.3 first** — no flag choice will save you.
+Before choosing local vs. remote, confirm that each function with third-party deps has a valid build trigger for its runtime (Python / PHP need `build.sh`; Node.js needs `package.json` or `build.sh`; Go needs `go.mod`). If any function is missing the right trigger, **stop**: propose the Section 4.3 fix, ask, and wait for a yes before writing build triggers — no flag choice will save you.
 
 Once the triggers are in place, decide between local and remote build using this order:
 
@@ -475,9 +475,9 @@ The JSON on stdout is a `DeployResponse` object. Key fields:
 Branch on the result:
 
 - **If `failures` is empty and `successes` is non-empty:** the deploy succeeded. Go to Phase 5.
-- **If `failures` is non-empty:** report each failure to the user with the exact error message. Do not try to auto-fix unless the error is obviously a typo in `project.yml` that you just wrote (in which case: fix it, note what you changed, re-run deploy once, and stop if it fails again).
+- **If `failures` is non-empty:** report each failure to the user with the exact error message. Do not auto-fix and redeploy. If the error is obviously a typo in `project.yml` that you just wrote, show the proposed fix, ask, and wait for a yes that covers the fix **and** one redeploy, then apply and redeploy once. Stop if it fails again.
 - **If the command exited non-zero with no parseable JSON:** report the stderr transcript verbatim. Do not hallucinate a reason.
-- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context via interactive user-run `doctl auth init`, or (C) stop. Do not read or feed the MCP client token into any command. Do not retry the deploy until the alignment is resolved.
+- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context via interactive user-run `doctl auth init`, or (C) stop. Do not read or feed the MCP client token into any command. After alignment is resolved, ask and wait for a **fresh** yes before running `doctl serverless deploy` again — a prior deploy yes or an auth-switch yes does not cover the next deploy.
 
 ### 5.4 Handle remote-build duration
 
@@ -535,11 +535,11 @@ Classify the outcome:
   - Activation `statusCode` is 1 with a dependency-loading error
 
   **Root cause is almost always a missing or broken build step.** Go back to Section 4.3:
-  - Python / PHP: verify a `build.sh` exists in the function's directory and is executable (`chmod +x`). If it's missing, create it using the template in Appendix A and redeploy with `--remote-build`.
-  - Node.js: verify `package.json` lists the missing module under `dependencies` (not `devDependencies`). Redeploy with `--remote-build`.
-  - Go: verify `go.mod` declares the module and all imports resolve with `go mod tidy` locally before redeploying.
+  - Python / PHP: verify a `build.sh` exists in the function's directory and is executable (`chmod +x`). If it's missing, propose creating it from the template in Appendix A.
+  - Node.js: verify `package.json` lists the missing module under `dependencies` (not `devDependencies`).
+  - Go: verify `go.mod` declares the module and all imports resolve with `go mod tidy` locally.
 
-  Report the diagnosis to the user before making any changes. Make one remediation attempt, then stop if it still fails (per Section 7: never rerun a failed deploy more than once without concrete changes or user permission).
+  Report the diagnosis and the proposed file change to the user. Ask, and wait for a yes that covers the change **and** one redeploy, then apply and redeploy once (with `--remote-build` when required). Stop if it still fails.
 
 - **FAIL — runtime error** — the function initialized but threw an exception during execution. This is a code bug, not a deploy bug. Report the exact stack trace from the logs to the user and stop; do not attempt to fix user code without permission.
 
@@ -565,7 +565,7 @@ End with a concise summary:
 
 - **Never hide errors.** If a step fails, report the exact error.
 - **Never fabricate commands.** If you don't know the exact flag, stop and ask the user (or ask to run `--help` first).
-- **Never rerun a failed deploy more than once** without either (a) making a concrete change or (b) getting user permission.
+- **Never rerun a failed deploy** without showing the change, asking, and waiting for a yes that covers the change **and** one redeploy. After that yes, redeploy at most once; stop if it fails again. A prior deploy yes does not cover a later redeploy.
 - **Never delete user files** without explicit permission. This includes `project.yml`, `node_modules`, `.deployed/`, or anything else in the project directory.
 - **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. For §3.3a option (B), the user runs interactive `doctl auth init --context mcp-digitalocean` themselves — never pass a token with `doctl auth init -t`, `VAR=… doctl …`, `printf | doctl auth init`, or `echo … | doctl auth init`.
 - **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, schedules more frequent than every 15 minutes (with Cost/run disclosure), or invoke — those always need a fresh yes (see Confirmations).
@@ -584,7 +584,7 @@ Stop and ask the user when:
 - Zero namespaces exist (need a region)
 - The user's project is ambiguous (e.g. no clear entrypoint)
 - The required runtime is not on the supported list
-- A deploy failure is not obviously a typo you can fix
+- Any deploy failure — show the proposed fix (if any), ask, and wait for a yes that covers the fix **and** one redeploy (§5.3 / §7). Do not silently fix-and-redeploy, even for an obvious typo
 - The user's intent is unclear about `web` / `webSecure` — and before writing `web: true` or leaving `web` omitted (both public; only `web: false` is private)
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
