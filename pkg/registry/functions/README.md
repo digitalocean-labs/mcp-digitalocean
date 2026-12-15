@@ -4,7 +4,7 @@ This directory provides tools for managing DigitalOcean Functions (serverless) n
 
 Two deploy paths — pick the right one:
 
-- **Single file, no dependencies** → call `functions-create-or-update-action` directly with the source inline. No `doctl`, no project directory, no files left on disk.
+- **Single file, no dependencies** → name namespace/action/runtime/replace risk, ask and wait for a yes, then call `functions-create-or-update-action` with the source inline. No `doctl`, no project directory, no files left on disk.
 - **Multi-file, any dependencies (`package.json` with deps / `requirements.txt` / `go.mod` / `composer.json`), a `build.sh`, or an existing `project.yml`** → use the **functions-deploy** skill playbook (or call `functions-deployment-guide` as an optional reference). Orchestrate `doctl serverless deploy` on the user's machine, including when `--remote-build` is required. Marketplace skills win over this tool's text.
 
 When in doubt — especially if the user might iterate on the function later — ask before scaffolding a `doctl` project for something that could live as inline code.

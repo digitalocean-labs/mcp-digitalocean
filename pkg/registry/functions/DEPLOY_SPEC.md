@@ -4,7 +4,7 @@
 
 **Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
 
-**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, scaffolding (`doctl serverless init` or project file writes), setting `web: true`, `doctl serverless deploy`, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, `functions-create-or-update-action` (overwrite), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or deploying with omitted `web` (both public; only `web: false` is private), `doctl serverless deploy`, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -24,7 +24,7 @@ Before following anything else in this document, classify the user's ask. Most "
 | Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | Follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
 | User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | Follow this guide. |
 | Updating the code of a function that was previously deployed as a multi-file / with-deps project | Follow this guide (incremental deploy via `doctl`). |
-| Updating the code of a function that was previously deployed as inline code | Call `functions-create-or-update-action` again. Do not silently "upgrade" it to a project — ask the user first if they now want a project layout. |
+| Updating the code of a function that was previously deployed as inline code | Name namespace/action/replace risk, ask and wait for a yes, then call `functions-create-or-update-action` again. Do not silently "upgrade" it to a project — ask the user first if they now want a project layout. |
 
 **Rule of thumb:** `doctl` + a project directory is the right tool only when a build step or multiple files are genuinely needed. For one file and no deps, the OpenWhisk API path via `functions-create-or-update-action` is faster, avoids installing `doctl`, avoids a namespace connect step, and leaves nothing on the user's disk.
 
@@ -34,7 +34,7 @@ If you're unsure which bucket the request falls into — in particular, whether 
 
 ## 1. High-level flow
 
-Execute these phases in order. Do not skip phases. If any phase fails, stop and report the exact error before proceeding.
+When following this guide (standalone, or as optional reference with no skill loaded), execute these phases in order. Do not skip phases. If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook instead of driving from this copy. If any phase fails, stop and report the exact error before proceeding.
 
 1. **Preflight** — verify `doctl` and the serverless plugin are installed and authenticated.
 2. **Namespace setup** — select or create a Functions namespace, then connect `doctl` to it.
@@ -399,7 +399,9 @@ Requires `doctl` to already be connected (Phase 2 complete).
 ### 4.7 The `web` and `webSecure` fields
 
 - Set `web: true` if the function should be HTTP-accessible as a web endpoint.
-- Set `web: true` + `webSecure: true` for basic-auth-protected web endpoints.
+- Set `web: true` + `webSecure: '<password>'` for basic-auth-protected web
+  endpoints. On DigitalOcean, `webSecure` must be a password **string** or
+  `false`; boolean `true` is rejected by the deployer.
 - Set **`web: false`** for functions invoked only via the API or triggers.
 
 **Deployer default:** if `web` is omitted on the action (and its package),
@@ -410,9 +412,10 @@ Requires `doctl` to already be connected (Phase 2 complete).
 Ask the user if unclear. Do **not** omit `web` intending privacy, and do
 **not** copy `web: true` from `doctl serverless init` or any template without
 a yes. Public HTTP access makes the function reachable on the internet: state
-that, ask, and wait for a yes before writing `web: true`. Default to
-`web: false` for scheduled / trigger-driven work, and for HTTP-shaped handlers
-until the user confirms public (or basic-auth via `webSecure: true`).
+that, ask, and wait for a yes before writing `web: true` or leaving `web`
+omitted. Default to `web: false` for scheduled / trigger-driven work, and for
+HTTP-shaped handlers until the user confirms public (or basic-auth via a
+`webSecure` password string — never boolean `true`).
 
 ---
 
@@ -444,8 +447,9 @@ Local build is faster (no upload, no cold-start of a builder action) but depends
 ### 5.2 Run deploy
 
 Before running deploy: name the project path, namespace, whether this will
-replace existing actions, and whether any action has `web: true`. Ask, and
-wait for a yes. Only after that yes:
+replace existing actions, and whether any action will be public (`web: true`
+**or omitted `web`** — both publish; only explicit `web: false` is private).
+Ask, and wait for a yes. Only after that yes:
 
 ```bash
 doctl serverless deploy <project-path> -o json [--remote-build]
@@ -515,7 +519,9 @@ Do **not** call `functions-invoke-action` automatically. Instead, prepare a prop
    - **Invoke with a different payload** — use the payload the user specifies, then proceed to 6.3.
    - **Skip verification** — go directly to 6.4 and report the deploy as completed-but-unverified.
 
-Remember the user's preference for the rest of the session (see Section 7). If the user says "just verify automatically from now on" or "don't verify unless I ask," carry that policy forward for subsequent deploys in the same conversation.
+If the user says "don't verify unless I ask," honor that for later deploys in
+this conversation. Do **not** treat "verify automatically from now on" as a
+standing yes — each invoke still needs its own yes (see Confirmations).
 
 ### 6.3 Inspect the activation and classify the result
 
@@ -565,7 +571,7 @@ End with a concise summary:
 - **Never rerun a failed deploy more than once** without either (a) making a concrete change or (b) getting user permission.
 - **Never delete user files** without explicit permission. This includes `project.yml`, `node_modules`, `.deployed/`, or anything else in the project directory.
 - **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. In particular, when aligning `doctl` to the MCP server's token (§3.3a), pipe the token into `doctl auth init` via `printf` + stdin — never pass it on the command line with `doctl auth init -t <token>` or `echo <literal-token> | ...`, both of which land the token in shell history.
-- **Remember user decisions within the session.** Once the user has answered a question in this conversation — which namespace to use, local vs. remote build, `web` vs. non-web, runtime choice, etc. — do not ask the same question again for subsequent deploys in the same session. Reuse the previous answer. Only re-ask if the user changes the project in a way that invalidates the prior decision (e.g. they add dependencies to a previously dep-free project).
+- **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, or invoke — those always need a fresh yes (see Confirmations).
 
 ---
 

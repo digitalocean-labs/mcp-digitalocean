@@ -50,6 +50,11 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.Contains(t, text, "Omitting\n`web` does **not** make the function private")
 	require.Contains(t, text, "Before running deploy")
 	require.Contains(t, text, "scaffolds `web: true`")
+	require.Contains(t, text, "or omitted `web`")
+	require.Contains(t, text, "functions-create-or-update-action")
+	require.Contains(t, text, "webSecure: '<password>'")
+	require.NotContains(t, text, "webSecure: true")
+	require.Contains(t, text, "always need a fresh yes")
 	require.NotContains(t, text, "PHP 8.0/8.2")
 	require.Contains(t, text, "sourceType: scheduler")
 }
@@ -65,10 +70,14 @@ func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
 	require.NotNil(t, st.Handler)
 
 	// Anthropic / marketplace review: this tool must not claim to override
-	// the scanned plugin skill.
+	// the scanned plugin skill, and must require yes for side effects even
+	// when no skill is loaded (standalone path).
 	require.Contains(t, st.Tool.Description, "reference")
 	require.Contains(t, st.Tool.Description, "skill")
 	require.Contains(t, st.Tool.Description, "when no marketplace skill is loaded")
+	require.Contains(t, st.Tool.Description, "explicit yes")
+	require.Contains(t, st.Tool.Description, "whether or not a marketplace skill is loaded")
+	require.NotContains(t, st.Tool.Description, "when the skill requires confirmation")
 	require.NotContains(t, st.Tool.Description, "authoritative step-by-step")
 	require.NotContains(t, st.Tool.Description, "Call when the request")
 }
