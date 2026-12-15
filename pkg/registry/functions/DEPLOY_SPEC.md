@@ -4,7 +4,7 @@
 
 **Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
 
-**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, `functions-create-or-update-action` (overwrite), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or deploying with omitted `web` (both public; only `web: false` is private), `doctl serverless deploy`, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or deploying with omitted `web` (both public; only `web: false` is private), `doctl serverless deploy`, schedules more frequent than every 15 minutes, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -82,9 +82,9 @@ Run:
 doctl serverless status
 ```
 
-- **If the command succeeds and shows a connected namespace:** continue to Phase 2.3 (you are already connected; you may still want to switch namespaces).
+- **If the command succeeds and shows a connected namespace:** continue to **Phase 2 (§3.1)** — list namespaces via MCP and run the §3.3a account-alignment check before any further `doctl` namespace work. Being connected does **not** mean `doctl` and the MCP server are on the same account.
 - **If the command reports the plugin is not installed:** show `doctl serverless install`, ask, and wait for a yes. Only after that yes, run it, then re-run `doctl serverless status`.
-- **If `doctl serverless status` reports "not connected":** continue to Phase 2.
+- **If `doctl serverless status` reports "not connected":** continue to **Phase 2 (§3.1)**.
 
 ---
 
@@ -94,9 +94,9 @@ doctl serverless status
 
 Call the MCP tool `functions-list-namespaces`.
 
-- **If zero namespaces exist:** go to 3.2 (create one).
-- **If exactly one namespace exists:** use it. Go to 3.3.
-- **If multiple namespaces exist:** stop and ask the user which namespace to deploy to. Present them as a short list (label, region, UUID). Do not guess.
+- **If zero namespaces exist:** go to 3.2 (create one), then §3.3a before connect.
+- **If exactly one namespace exists:** use it. Go to **§3.3a** (account alignment), then §3.3.
+- **If multiple namespaces exist:** stop and ask the user which namespace to deploy to. Present them as a short list (label, region, UUID). Do not guess. Then §3.3a before connect.
 
 ### 3.2 Create a namespace (only if none exist)
 
@@ -149,7 +149,7 @@ The preferred fix is usually "switch to a `doctl` context the user already has s
    >
    > **(A)** Switch to one of the existing contexts above (tell me which — this is the right choice if one of them is already on the same account as the MCP server).
    >
-   > **(B)** Create a new context called `mcp-digitalocean` using the same API token as the MCP server, and switch to it (use this if none of the existing contexts matches the MCP account).
+   > **(B)** Create a new context called `mcp-digitalocean` for the same account as the MCP server (you run `doctl auth init` interactively), then I switch to it — use this if none of the existing contexts matches the MCP account.
    >
    > **(C)** Stop — you'll fix it yourself."
 
@@ -163,29 +163,27 @@ The preferred fix is usually "switch to a `doctl` context the user already has s
 
    Then re-run the detection in step 1 above. If the mismatch is gone, go to §3.3. If it's still there, the chosen context wasn't actually on the MCP account — go back to step 2 and offer (B) or (C).
 
-   **If the user picks (B) "create a new context from the MCP token":**
+   **If the user picks (B) "create a new context for the MCP account":**
 
-   1. **Read** the DigitalOcean API token from the MCP client's config file using your file-reading tool. Common locations: `~/.cursor/mcp.json`, `~/.config/<client>/mcp.json`, the workspace's `.cursor/mcp.json`. Look for the `mcp-digitalocean` server entry and extract `env.DIGITALOCEAN_API_TOKEN`. Do **not** ask the user to paste the token, and do **not** echo it in any tool call or message.
+   1. **Do not** run `doctl auth init` yourself with a token on the command line, in `VAR=… cmd`, or piped on stdin. Agent shells are usually non-TTY: `doctl auth init` then fails with `unknown terminal`, and embedding the token in a shell command lands it in history / tool logs.
 
-   2. **Check** whether a context named `mcp-digitalocean` already exists in the `doctl auth list` output from step 1. If yes, skip straight to the switch below. If a later step suggests its stored token is stale, come back and recreate it.
-
-   3. **Create** the context, piping the token via stdin so it never appears as a command-line argument (which would land in shell history):
+   2. **Ask the user** to run this in **their own interactive terminal** and paste a token for the **same** DigitalOcean account as the MCP server (scope must include `function:admin`):
 
       ```bash
-      # Put the token in a shell variable — never echo this variable to the user.
-      # The value comes from what you read from the MCP client config.
-      DO_MCP_TOKEN='<token-value-read-from-the-MCP-config>'
-      printf '%s\n' "$DO_MCP_TOKEN" | doctl auth init --context mcp-digitalocean
-      unset DO_MCP_TOKEN
+      doctl auth init --context mcp-digitalocean
       ```
 
-   4. **Switch** `doctl` to the new context:
+      They can copy the token from the MCP client config (`env.DIGITALOCEAN_API_TOKEN` in e.g. `~/.cursor/mcp.json`) or mint a new token in the control panel. Do **not** read the token from disk and feed it into a command.
+
+   3. Wait until the user confirms auth init succeeded. If a context named `mcp-digitalocean` already existed and they believe its token is current, they may skip step 2 and say so.
+
+   4. After a yes for the context switch, run:
 
       ```bash
       doctl auth switch --context mcp-digitalocean
       ```
 
-   5. Verify with `doctl auth list` that `mcp-digitalocean` is now marked `(current)`, then go to §3.3.
+   5. Verify with `doctl auth list` that `mcp-digitalocean` is `(current)`, re-run detection in step 1, then go to §3.3. If connect still fails, ask them to re-run step 2 to refresh the token.
 
    **If the user picks (C) "stop":** stop. Do not attempt any further `doctl` commands against that namespace in this session.
 
@@ -201,9 +199,8 @@ Pick this variant when the user explicitly says so, or when `doctl auth list` sh
 **Guardrails:**
 
 - **Never** run `doctl auth init` without `--context`. That overwrites the user's default context silently.
-- **Never** echo the MCP server's token in any tool output, log line, or message to the user. Redact it in any summary. Pipe via `printf` + stdin; do not put the token on `doctl auth init`'s command line.
+- **Never** put an API token on a command line, in `VAR=… doctl …`, or pipe it to `doctl auth init` on stdin. Do not echo tokens in tool output, logs, or messages. Option (B) is always "user runs interactive `doctl auth init --context mcp-digitalocean`".
 - **Never** switch the active `doctl` context without user consent. The user may have good reasons for the current context being what it is.
-- If you cannot read the MCP client's config (e.g. the token is injected into the server process by a secret manager and is not on disk), option (B) is not available. Show the user option (A) only, or tell them to run `doctl auth init --context mcp-digitalocean` themselves and paste the token.
 
 ### 3.3 Connect `doctl` to the namespace
 
@@ -570,7 +567,7 @@ End with a concise summary:
 - **Never fabricate commands.** If you don't know the exact flag, stop and ask the user (or ask to run `--help` first).
 - **Never rerun a failed deploy more than once** without either (a) making a concrete change or (b) getting user permission.
 - **Never delete user files** without explicit permission. This includes `project.yml`, `node_modules`, `.deployed/`, or anything else in the project directory.
-- **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. In particular, when aligning `doctl` to the MCP server's token (§3.3a), pipe the token into `doctl auth init` via `printf` + stdin — never pass it on the command line with `doctl auth init -t <token>` or `echo <literal-token> | ...`, both of which land the token in shell history.
+- **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. For §3.3a option (B), the user runs interactive `doctl auth init --context mcp-digitalocean` themselves — never pass a token with `doctl auth init -t`, `VAR=… doctl …`, `printf | doctl auth init`, or `echo … | doctl auth init`.
 - **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, or invoke — those always need a fresh yes (see Confirmations).
 
 ---
@@ -765,14 +762,22 @@ packages:
                 scheduled: true
 ```
 
-For schedules: prefer declaring the trigger in `project.yml` when using
-`doctl serverless deploy` (see the Functions schedule how-to), then confirm
-the trigger exists after deploy. Alternatively create/update via
-`functions-create-trigger` / `functions-update-trigger` after deploy. Mixing
-MCP-only triggers with later deploys that omit them can overwrite the
-schedule — warn before mixing. If a remote-build / slice path does not apply
-`project.yml` triggers, create the schedule with the MCP trigger tools after
-the action is deployed.
+**Remote-build does not apply `project.yml` triggers.** The deployer builds a
+slice that omits `triggers`, and a successful remote build returns without
+calling `deployTriggers`. That includes `--remote-build` and Go's default
+remote compile (no local `build.sh`). For those deploys, create/update the
+schedule **after** the action exists with `functions-create-trigger` /
+`functions-update-trigger`, then confirm it with `functions-get-trigger` /
+`functions-list-triggers`.
+
+Local (non-remote) deploys may declare triggers in `project.yml` as above
+(see the Functions schedule how-to). Redeploying the **same trigger name**
+from `project.yml` on a local path delete-then-creates that schedule. A
+deploy that **omits** `triggers` does **not** delete existing MCP- or
+control-panel schedules — but also does not keep them in sync. Prefer one
+ownership path (MCP trigger tools, or local `project.yml` triggers) and warn
+before mixing. Before any cron more frequent than every 15 minutes, state
+free-allowance / overage and wait for a yes.
 
 ---
 

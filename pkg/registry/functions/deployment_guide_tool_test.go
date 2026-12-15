@@ -57,6 +57,14 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.Contains(t, text, "always need a fresh yes")
 	require.NotContains(t, text, "PHP 8.0/8.2")
 	require.Contains(t, text, "sourceType: scheduler")
+	require.Contains(t, text, "Remote-build does not apply `project.yml` triggers")
+	require.Contains(t, text, "does **not** delete existing MCP")
+	require.NotContains(t, text, "deploys that omit them can overwrite")
+	require.Contains(t, text, "continue to **Phase 2 (§3.1)**")
+	require.NotContains(t, text, "continue to Phase 2.3")
+	require.Contains(t, text, "unknown terminal")
+	require.NotContains(t, text, "printf '%s\\n' \"$DO_MCP_TOKEN\" | doctl auth init")
+	require.Contains(t, text, "create or replace — there is no create-only mode")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
