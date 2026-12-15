@@ -84,8 +84,12 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.NotContains(t, text, "from the MCP token")
 	require.NotContains(t, text, "not readable from disk")
 	require.Contains(t, text, "interactive user-run `doctl auth init`")
+	require.Contains(t, text, "**Never** run `doctl auth init` yourself")
+	require.NotContains(t, text, "run `doctl auth init` without `--context`")
 	require.Contains(t, text, "first state free-allowance then overage")
-	require.Contains(t, text, "schedules more frequent than every 15 minutes (with Cost/run disclosure)")
+	require.Contains(t, text, "Do **not** invent placeholder values")
+	require.NotContains(t, text, "Pick a minimal, sensible test payload")
+	require.Contains(t, text, "Confirm yes (name and effect)")
 	require.Contains(t, text, "Do **not** run `doctl serverless connect` with no argument")
 	require.NotContains(t, text, "auto-connect if only one namespace")
 }

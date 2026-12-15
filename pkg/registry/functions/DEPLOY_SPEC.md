@@ -4,7 +4,7 @@
 
 **Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
 
-**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private), `doctl serverless deploy` (including any deploy that still has omitted `web`), and invoke. For schedules more frequent than every 15 minutes (create or update, MCP triggers or `project.yml`), first state free-allowance then overage and that each invoke bills at least 100 ms, then ask and wait for a yes. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install (`brew install doctl`, `doctl serverless install`), `doctl auth switch` (after user consent), choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private — disclose public HTTP for either), `doctl serverless deploy` (including any deploy that still has omitted `web`), `functions-create-trigger` / `functions-update-trigger` (Confirm: name and effect), and invoke. For `doctl auth init`: show the command; the user runs it in their own interactive terminal — never run it yourself. For schedules more frequent than every 15 minutes (create or update, MCP triggers or `project.yml`), first state free-allowance then overage and that each invoke bills at least 100 ms, then ask and wait for a yes (in addition to Confirm). For invoke: use the user's payload (or `{}` only if they said there is no payload); do not invent placeholders. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -20,7 +20,7 @@ Before following anything else in this document, classify the user's ask. Most "
 |---|---|
 | Single function, single file, no third-party dependencies, no local build step | Prefer the marketplace **functions-deploy** Inline path when that skill is loaded (ask and wait for a yes, then call `functions-create-or-update-action`). Without the skill: name namespace/action/runtime/replace risk, ask and wait for a yes, then call `functions-create-or-update-action`. Stop reading this guide. |
 | User is only invoking / listing / inspecting an already-deployed function | Use the relevant `functions-*` MCP tool. Stop reading this guide. |
-| User is only managing triggers on an already-deployed function | Use `functions-create-trigger` / `functions-update-trigger`. Stop reading this guide. |
+| User is only managing triggers on an already-deployed function | Apply Confirm (name and effect) and, if cron &lt; 15 min, Cost / run; then `functions-create-trigger` / `functions-update-trigger`. Prefer the marketplace **functions-manage** skill when loaded. Stop reading this guide. |
 | Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | If the **functions-deploy** skill is loaded, follow that skill and its bundled `references/deploy-spec.md`. Otherwise follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
 | User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook. Otherwise follow this guide. |
 | Updating the code of a function that was previously deployed as a multi-file / with-deps project | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook (incremental deploy via `doctl`). Otherwise follow this guide. |
@@ -164,7 +164,7 @@ The preferred fix is usually "switch to a `doctl` context the user already has s
 
    **If the user picks (B) "create a new context for the MCP account":**
 
-   1. **Do not** run `doctl auth init` yourself with a token on the command line, in `VAR=… cmd`, or piped on stdin. Agent shells are usually non-TTY: `doctl auth init` then fails with `unknown terminal`, and embedding the token in a shell command lands it in history / tool logs.
+   1. **Do not** run `doctl auth init` yourself — not with `--context`, not without it, not with `-t`, and not via stdin. Agent shells are usually non-TTY: `doctl auth init` then fails with `unknown terminal`, and embedding the token in a shell command lands it in history / tool logs.
 
    2. **Ask the user** to run this in **their own interactive terminal** and paste a token for the **same** DigitalOcean account as the MCP server (scope must include `function:admin`):
 
@@ -197,7 +197,7 @@ Pick this variant when the user explicitly says so, or when `doctl auth list` sh
 
 **Guardrails:**
 
-- **Never** run `doctl auth init` without `--context`. That overwrites the user's default context silently.
+- **Never** run `doctl auth init` yourself — not with `--context`, not without it, not with `-t`, and not via stdin. Always have the user run interactive `doctl auth init --context mcp-digitalocean` in their own terminal (omitting `--context` would overwrite their default context).
 - **Never** put an API token on a command line, in `VAR=… doctl …`, or pipe it to `doctl auth init` on stdin. Do not echo tokens in tool output, logs, or messages. Option (B) is always "user runs interactive `doctl auth init --context mcp-digitalocean`".
 - **Never** switch the active `doctl` context without user consent. The user may have good reasons for the current context being what it is.
 
@@ -221,7 +221,7 @@ Handle the outcomes:
 
 - **If this succeeds:** go to 3.4.
 - **If this fails with "namespace not found":** the most likely cause is that `doctl` and the MCP server are on different DigitalOcean accounts. **Go back to §3.3a** — specifically, run `doctl auth list`, show the user their configured contexts, and let them pick between switching to an existing context (A), creating a new `mcp-digitalocean` context via interactive user-run `doctl auth init` (B), or stopping (C). Do not guess which context to use. Do not read or feed the MCP client token into any command. After the user picks and the fix is applied, retry this connect command once. If §3.3a has already been run in this session and the error persists, double-check that the `<hint>` actually matches a namespace in `functions-list-namespaces`.
-- **If this fails with an authentication or scope error** (e.g. "unauthorized", "missing scope", "token does not have function:admin"): stop and tell the user exactly which error you saw. Ask them to re-run `doctl auth init` with a token that has the `function:admin` scope, or to confirm that the existing context's token has that scope. Do **not** try to work around it by minting an access key.
+- **If this fails with an authentication or scope error** (e.g. "unauthorized", "missing scope", "token does not have function:admin"): stop and tell the user exactly which error you saw. Ask them to re-run `doctl auth init --context <name>` **themselves** in their own interactive terminal with a token that has the `function:admin` scope, or to confirm that the existing context's token has that scope. Do **not** run `doctl auth init` yourself. Do **not** try to work around it by minting an access key.
 - **If this fails for any other reason:** report the exact error to the user verbatim and stop.
 
 ### 3.4 Verify the connection
@@ -445,7 +445,13 @@ Local build is faster (no upload, no cold-start of a builder action) but depends
 Before running deploy: name the project path, namespace, whether this will
 replace existing actions, and whether any action will be public (`web: true`
 **or omitted `web`** — both publish; only explicit `web: false` is private).
-Ask, and wait for a yes. Only after that yes:
+If this is a **local** (non-remote) deploy and `project.yml` declares
+`triggers`, also name each schedule (cron in words) — those apply during
+deploy — and include Confirm for each; add Cost / run when any cron is more
+frequent than every 15 minutes. Remote-build / Go default-remote deploys do
+**not** apply `project.yml` triggers (handle those after deploy with MCP
+trigger tools). Ask, and wait for a yes that covers all of the above. Only
+after that yes:
 
 ```bash
 doctl serverless deploy <project-path> -o json [--remote-build]
@@ -505,13 +511,13 @@ Call `functions-get-action` with the namespace and action name. Confirm the retu
 
 Do **not** call `functions-invoke-action` automatically. Instead, prepare a proposal and ask the user:
 
-1. Pick a minimal, sensible test payload:
-   - For functions with no required parameters, use `{}`.
-   - For functions with required parameters, use placeholder values that will not cause an expensive or irreversible side effect (for example, for an SMS-sending function propose a payload targeting the user's own number, not a random one).
-2. Present the proposal to the user in roughly this form:
+1. Use the payload the user already gave for testing, or ask them to supply one. Do **not** invent placeholder values.
+   - If they said the function takes no parameters (or there is no payload), propose `{}` and wait for a yes that covers that empty payload.
+   - If parameters are required and they have not supplied values, ask for the payload (or to skip verification). Do not invent placeholders.
+2. Present the proposal to the user in roughly this form (with **their** payload, or `{}` only when they approved empty):
    > "Deploy completed. I'd like to verify the function actually initializes and runs by invoking it once with this payload: `<payload>`. Note: this will execute the function for real, so any side effects (<briefly list what you think the function does — SMS, email, DB write, external API call, etc. — or say "I don't see obvious side effects" if the code looks pure>) will happen. Should I invoke, skip verification, or invoke with a different payload?"
 3. Wait for the user's answer. Three branches:
-   - **Invoke as proposed** — proceed to 6.3.
+   - **Invoke as proposed** — proceed to 6.3 with that approved payload.
    - **Invoke with a different payload** — use the payload the user specifies, then proceed to 6.3.
    - **Skip verification** — go directly to 6.4 and report the deploy as completed-but-unverified.
 
@@ -577,9 +583,9 @@ End with a concise summary:
 Stop and ask the user when:
 
 - `doctl` is not installed and installation requires their consent
-- `doctl auth init` has not been run
+- `doctl auth init` has not been run — show the command; the user runs it in their own interactive terminal (never run it yourself)
 - Before `doctl serverless init`, project file writes, or `doctl serverless deploy` — name what will change and wait for a yes (see Authority confirmations above)
-- `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate `doctl` with a correctly scoped token. Do not mint an access key as a workaround — that path is not supported by this spec.
+- `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate with `doctl auth init --context <name>` themselves. Do not run `auth init` yourself. Do not mint an access key as a workaround — that path is not supported by this spec.
 - Before choosing a namespace target — including when exactly one exists — or before creating a new one (need a region/label yes)
 - Zero namespaces exist (need a region)
 - The user's project is ambiguous (e.g. no clear entrypoint)
@@ -588,7 +594,7 @@ Stop and ask the user when:
 - The user's intent is unclear about `web` / `webSecure` — and before writing `web: true` or leaving `web` omitted (both public; only `web: false` is private)
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
-- Before invoking a deployed function for verification (Section 6.2) — propose the payload and wait for explicit consent. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
+- Before invoking a deployed function for verification (Section 6.2) — use the user's payload (or ask them for one; never invent placeholders), disclose Cost / run, and wait for a yes. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
 - The local `doctl` context is authenticated to a different DigitalOcean account than the MCP server (§3.3a), and the user hasn't confirmed whether to realign (A/B/C). Do not probe config files for the MCP token.
 
 ---
@@ -776,8 +782,9 @@ from `project.yml` on a local path delete-then-creates that schedule. A
 deploy that **omits** `triggers` does **not** delete existing MCP- or
 control-panel schedules — but also does not keep them in sync. Prefer one
 ownership path (MCP trigger tools, or local `project.yml` triggers) and warn
-before mixing. Before any cron more frequent than every 15 minutes, state
-free-allowance / overage and wait for a yes.
+before mixing. Before any create or update of a trigger, ask and wait for a
+Confirm yes (name and effect). Before any cron more frequent than every 15
+minutes, also state free-allowance / overage and wait for a Cost / run yes.
 
 ---
 
