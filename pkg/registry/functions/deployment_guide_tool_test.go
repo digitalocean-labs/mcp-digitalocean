@@ -76,6 +76,10 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	// Omitted web is a write-time public gate, not only a deploy-time one.
 	require.Contains(t, text, "writing `web: true` or leaving `web` omitted")
 	require.Contains(t, text, "before writing `web: true` or leaving `web` omitted")
+	// §3.3a option (B) is interactive user auth init — never agent-fed MCP token.
+	require.NotContains(t, text, "from the MCP token")
+	require.NotContains(t, text, "not readable from disk")
+	require.Contains(t, text, "interactive user-run `doctl auth init`")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {

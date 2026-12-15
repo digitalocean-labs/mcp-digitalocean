@@ -220,7 +220,7 @@ Do **not** use `doctl serverless connect --access-key` as a fallback. That flow 
 Handle the outcomes:
 
 - **If this succeeds:** go to 3.4.
-- **If this fails with "namespace not found":** the most likely cause is that `doctl` and the MCP server are on different DigitalOcean accounts. **Go back to §3.3a** — specifically, run `doctl auth list`, show the user their configured contexts, and let them pick between switching to an existing context (A), creating a new one from the MCP token (B), or stopping (C). Do not guess which context to use. After the user picks and the fix is applied, retry this connect command once. If §3.3a has already been run in this session and the error persists, double-check that the `<hint>` actually matches a namespace in `functions-list-namespaces`.
+- **If this fails with "namespace not found":** the most likely cause is that `doctl` and the MCP server are on different DigitalOcean accounts. **Go back to §3.3a** — specifically, run `doctl auth list`, show the user their configured contexts, and let them pick between switching to an existing context (A), creating a new `mcp-digitalocean` context via interactive user-run `doctl auth init` (B), or stopping (C). Do not guess which context to use. Do not read or feed the MCP client token into any command. After the user picks and the fix is applied, retry this connect command once. If §3.3a has already been run in this session and the error persists, double-check that the `<hint>` actually matches a namespace in `functions-list-namespaces`.
 - **If this fails with an authentication or scope error** (e.g. "unauthorized", "missing scope", "token does not have function:admin"): stop and tell the user exactly which error you saw. Ask them to re-run `doctl auth init` with a token that has the `function:admin` scope, or to confirm that the existing context's token has that scope. Do **not** try to work around it by minting an access key.
 - **If this fails for any other reason:** report the exact error to the user verbatim and stop.
 
@@ -477,7 +477,7 @@ Branch on the result:
 - **If `failures` is empty and `successes` is non-empty:** the deploy succeeded. Go to Phase 5.
 - **If `failures` is non-empty:** report each failure to the user with the exact error message. Do not try to auto-fix unless the error is obviously a typo in `project.yml` that you just wrote (in which case: fix it, note what you changed, re-run deploy once, and stop if it fails again).
 - **If the command exited non-zero with no parseable JSON:** report the stderr transcript verbatim. Do not hallucinate a reason.
-- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context from the MCP token, or (C) stop. Do not retry the deploy until the alignment is resolved.
+- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context via interactive user-run `doctl auth init`, or (C) stop. Do not read or feed the MCP client token into any command. Do not retry the deploy until the alignment is resolved.
 
 ### 5.4 Handle remote-build duration
 
@@ -588,7 +588,7 @@ Stop and ask the user when:
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
 - Before invoking a deployed function for verification (Section 6.2) — propose the payload and wait for explicit consent. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
-- The local `doctl` context is authenticated to a different DigitalOcean account than the MCP server (§3.3a), and either the user hasn't confirmed whether to realign or the MCP client's token is not readable from disk.
+- The local `doctl` context is authenticated to a different DigitalOcean account than the MCP server (§3.3a), and the user hasn't confirmed whether to realign (A/B/C). Do not probe config files for the MCP token.
 
 ---
 
