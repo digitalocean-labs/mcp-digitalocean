@@ -320,7 +320,7 @@ func (t *ActionTool) Tools() []server.ServerTool {
 				mcp.WithString("NamespaceID", mcp.Required(), mcp.Description("The UUID of the namespace")),
 				mcp.WithString("ActionName", mcp.Required(), mcp.Description("The name of the action to create or update")),
 				mcp.WithString("PackageName", mcp.Description("The package to place the action in, if applicable")),
-				mcp.WithString("Kind", mcp.Description("Runtime kind (e.g. nodejs:20, python:3.11, go:default, php:default, blackbox, sequence)")),
+				mcp.WithString("Kind", mcp.Description("Runtime kind. Prefer a concrete listed kind (e.g. nodejs:22, python:3.12, go:1.25, php:8.4). Use blackbox or sequence only when the user explicitly asked.")),
 				mcp.WithString("Code", mcp.Description("The source code for the action (when kind is not blackbox)")),
 				mcp.WithString("Image", mcp.Description("Container image name (when kind is blackbox)")),
 				mcp.WithString("Main", mcp.Description("Main entrypoint of the action code")),

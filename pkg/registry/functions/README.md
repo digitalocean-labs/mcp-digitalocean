@@ -4,8 +4,8 @@ This directory provides tools for managing DigitalOcean Functions (serverless) n
 
 Two deploy paths — pick the right one:
 
-- **Single file, no dependencies** → call `functions-create-or-update-action` directly with the source inline. No `doctl`, no project directory, no files left on disk.
-- **Multi-file, any dependencies (`package.json` with deps / `requirements.txt` / `go.mod` / `composer.json`), a `build.sh`, or an existing `project.yml`** → call `functions-deployment-guide` first. It returns the full playbook for orchestrating `doctl serverless deploy` on the user's machine, including when `--remote-build` is required.
+- **Single file, no dependencies** → name namespace/action/runtime/replace risk, ask and wait for a yes, then call `functions-create-or-update-action` with the source inline. No `doctl`, no project directory, no files left on disk.
+- **Multi-file, any dependencies (`package.json` with deps / `requirements.txt` / `go.mod` / `composer.json`), a `build.sh`, or an existing `project.yml`** → use the **functions-deploy** skill playbook (or call `functions-deployment-guide` as an optional reference). Orchestrate `doctl serverless deploy` on the user's machine, including when `--remote-build` is required. Marketplace skills win over this tool's text.
 
 When in doubt — especially if the user might iterate on the function later — ask before scaffolding a `doctl` project for something that could live as inline code.
 
@@ -80,7 +80,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `ActionName` (string, required): The name of the action to create or update
     - `PackageName` (string, optional): The package to place the action in, if applicable
-    - `Kind` (string, optional): Runtime kind (e.g. nodejs:20, python:3.11, go:default, php:default, blackbox, sequence)
+    - `Kind` (string, optional): Runtime kind. Prefer a concrete listed kind (e.g. nodejs:22, python:3.12, go:1.25, php:8.4). Use blackbox or sequence only when the user explicitly asked.
     - `Code` (string, optional): The source code for the action (when kind is not blackbox)
     - `Image` (string, optional): Container image name (when kind is blackbox)
     - `Main` (string, optional): Main entrypoint of the action code
@@ -165,7 +165,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `Name` (string, required): A name for the trigger
     - `Function` (string, required): The name of the function to invoke
-    - `Cron` (string, required): A cron expression defining the schedule (e.g. '*/5 * * * *' for every 5 minutes)
+    - `Cron` (string, required): A cron expression defining the schedule (e.g. '0 */6 * * *' for every 6 hours). Schedules more frequent than every 15 minutes need an explicit user yes after stating free-allowance/overage and that each invoke bills at least 100 ms.
     - `IsEnabled` (boolean, optional): Whether the trigger is enabled. Defaults to true.
     - `Body` (object, optional): Optional JSON payload to pass to the function on each invocation
 
@@ -175,7 +175,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `TriggerName` (string, required): The name of the trigger to update
     - `IsEnabled` (boolean, optional): Whether the trigger should be enabled or disabled
-    - `Cron` (string, optional): Updated cron expression for the schedule
+    - `Cron` (string, optional): Updated cron expression (e.g. '0 */6 * * *'). Schedules more frequent than every 15 minutes need an explicit user yes after stating free-allowance/overage and that each invoke bills at least 100 ms.
     - `Body` (object, optional): Updated JSON payload to pass to the function
 
 - **functions-delete-trigger**
@@ -222,7 +222,7 @@ When in doubt — especially if the user might iterate on the function later —
 ### Deployment Guide Tool
 
 - **functions-deployment-guide**
-  Return the authoritative step-by-step guide for deploying a DigitalOcean Functions project from a local directory using `doctl serverless deploy`. Call this tool first when the user asks to deploy a function, update a deployed function's code, or set up a new Functions project. The guide covers preflight (`doctl` install + auth + serverless plugin), namespace setup and `doctl serverless connect <hint>` (with `doctl`/MCP-server account alignment when needed), project scaffolding options, the local-vs-remote build decision, the deploy command itself, and post-deploy verification via the other `functions-*` MCP tools. Do not call this tool for routine per-action CRUD — use `functions-create-or-update-action` and related tools directly for those. The returned content is markdown; follow its instructions exactly rather than paraphrasing.
+  Return an optional reference playbook for deploying a DigitalOcean Functions project from a local directory using `doctl serverless deploy`. Useful when no marketplace skill is loaded. When the **functions-deploy** skill is present, that skill and its bundled deploy spec are authoritative — if they disagree with this tool, follow the skill, and still require user yes before side-effecting steps. Covers preflight (`doctl` install + auth + serverless plugin), namespace setup and `doctl serverless connect <hint>`, scaffolding, local-vs-remote build, deploy, and post-deploy verification. Do not call this tool for routine per-action CRUD — use `functions-create-or-update-action` and related tools directly for those.
   **Arguments:** None
 
 ---
@@ -243,7 +243,7 @@ When in doubt — especially if the user might iterate on the function later —
   Arguments:
     - `NamespaceID`: `"fn-abc123-..."`
     - `ActionName`: `"hello"`
-    - `Kind`: `"nodejs:20"`
+    - `Kind`: `"nodejs:22"`
     - `Code`: `"function main(args) { return { body: 'Hello, ' + (args.name || 'World') + '!' } }"`
 
 - **Invoke an action:**

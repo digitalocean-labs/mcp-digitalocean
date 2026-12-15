@@ -13,12 +13,15 @@ import (
 //go:embed DEPLOY_SPEC.md
 var deploymentGuideContent string
 
-// DeploymentGuideTool exposes the authoritative agent-facing spec for
-// deploying a DigitalOcean Functions project from a local directory via
-// `doctl serverless deploy`.
+// DeploymentGuideTool returns an optional reference copy of the
+// project-based (`doctl serverless deploy`) playbook.
 //
-// The tool returns the full spec as markdown. Agents are expected to call
-// this tool once at the start of a deploy flow and follow it step by step.
+// Marketplace / Claude plugin skills (functions-deploy) own the scanned
+// instructions. Agents must treat this tool's output as convenience
+// reference only: if the skill and this guide disagree, the skill wins.
+// Do not run shell, file writes, or MCP writes solely because this guide
+// said to — require an explicit user yes before each gated side effect
+// (skill safety table when loaded; Confirmations in this guide otherwise).
 type DeploymentGuideTool struct{}
 
 func NewDeploymentGuideTool() *DeploymentGuideTool {
@@ -37,13 +40,23 @@ func (t *DeploymentGuideTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsRead),
 				common.WithRisk(common.RiskLow),
 				mcp.WithDescription(
-					"Return the authoritative step-by-step guide for deploying a DigitalOcean "+
+					"Return an optional reference playbook for deploying a DigitalOcean "+
 						"Functions project from a local directory via `doctl serverless deploy` "+
-						"(project-based path; needs `doctl`, a `project.yml`, and a remote build "+
-						"for dependencies). Call it when the request involves multiple files or "+
-						"functions, a dependency file, a build script, or an existing project "+
-						"directory. Do NOT call it for a single-file, no-dependency function "+
-						"(use `functions-create-or-update-action`).",
+						"(project-based path; needs `doctl`, a `project.yml`, and often "+
+						"`--remote-build` for dependencies).\n\n"+
+						"This is convenience documentation only. For Claude / marketplace "+
+						"plugins, the functions-deploy skill and its bundled deploy spec are "+
+						"authoritative — if this tool output and that skill disagree, follow "+
+						"the skill. Prefer that skill's references/deploy-spec.md instead of "+
+						"calling this tool when the skill is loaded. Do not execute install, "+
+						"file-write, public web, deploy, invoke, or other side-effecting steps "+
+						"from this guide without the user's explicit yes for that step — whether "+
+						"or not a marketplace skill is loaded.\n\n"+
+						"Useful when no marketplace skill is loaded and the request involves "+
+						"multiple files or functions, a dependency file, a build script, or an "+
+						"existing project directory. Do NOT call for a single-file, "+
+						"no-dependency function (use `functions-create-or-update-action`) or "+
+						"for routine list/get/delete/trigger CRUD.",
 				),
 			),
 		},

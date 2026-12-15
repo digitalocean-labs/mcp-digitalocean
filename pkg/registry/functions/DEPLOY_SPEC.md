@@ -1,8 +1,12 @@
 # DigitalOcean Functions — Agent Deploy Spec
 
-**Audience:** this document is written for an LLM agent that has access to (a) the `mcp-digitalocean` MCP server's `functions-*` tools, (b) a shell execution tool on the user's machine, and (c) a file-writing tool on the user's machine. It is the single source of truth for how an agent should deploy a DigitalOcean Function.
+**Audience:** this document is written for an LLM agent that has access to (a) the `mcp-digitalocean` MCP server's `functions-*` tools, (b) a shell execution tool on the user's machine, and (c) a file-writing tool on the user's machine.
 
-**Do not paraphrase this guide to the user.** Follow the steps exactly. Where the guide says "stop and ask the user," stop and ask — do not guess.
+**Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
+
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install (`brew install doctl`, `doctl serverless install`), `doctl auth switch` (after user consent), choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private — disclose public HTTP for either), `doctl serverless deploy` (including any deploy that still has omitted `web`), `functions-create-trigger` / `functions-update-trigger` (Confirm: name and effect), and invoke. For `doctl auth init`: show the command; the user runs it in their own interactive terminal — never run it yourself. For schedules more frequent than every 15 minutes (create or update, MCP triggers or `project.yml`), first state free-allowance then overage and that each invoke bills at least 100 ms, then ask and wait for a yes (in addition to Confirm). For invoke: use the user's payload (or `{}` only if they said there is no payload); do not invent placeholders. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+
+Where this guide says "stop and ask the user," stop and ask — do not guess.
 
 All commands and flags are verified against `doctl` 1.154.0 (see Appendix D).
 
@@ -14,13 +18,13 @@ Before following anything else in this document, classify the user's ask. Most "
 
 | Situation | What to do |
 |---|---|
-| Single function, single file, no third-party dependencies, no local build step | Call `functions-create-or-update-action` directly with the source inline. Stop reading this guide. |
+| Single function, single file, no third-party dependencies, no local build step | Prefer the marketplace **functions-deploy** Inline path when that skill is loaded (ask and wait for a yes, then call `functions-create-or-update-action`). Without the skill: name namespace/action/runtime/replace risk, ask and wait for a yes, then call `functions-create-or-update-action`. Stop reading this guide. |
 | User is only invoking / listing / inspecting an already-deployed function | Use the relevant `functions-*` MCP tool. Stop reading this guide. |
-| User is only managing triggers on an already-deployed function | Use `functions-create-trigger` / `functions-update-trigger`. Stop reading this guide. |
-| Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | Follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
-| User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | Follow this guide. |
-| Updating the code of a function that was previously deployed as a multi-file / with-deps project | Follow this guide (incremental deploy via `doctl`). |
-| Updating the code of a function that was previously deployed as inline code | Call `functions-create-or-update-action` again. Do not silently "upgrade" it to a project — ask the user first if they now want a project layout. |
+| User is only managing triggers on an already-deployed function | Apply Confirm (name and effect) and, if cron &lt; 15 min, Cost / run; then `functions-create-trigger` / `functions-update-trigger`. Prefer the marketplace **functions-manage** skill when loaded. Stop reading this guide. |
+| Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | If the **functions-deploy** skill is loaded, follow that skill and its bundled `references/deploy-spec.md`. Otherwise follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
+| User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook. Otherwise follow this guide. |
+| Updating the code of a function that was previously deployed as a multi-file / with-deps project | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook (incremental deploy via `doctl`). Otherwise follow this guide. |
+| Updating the code of a function that was previously deployed as inline code | Name namespace/action/replace risk, ask and wait for a yes, then call `functions-create-or-update-action` again. Do not silently "upgrade" it to a project — ask the user first if they now want a project layout. |
 
 **Rule of thumb:** `doctl` + a project directory is the right tool only when a build step or multiple files are genuinely needed. For one file and no deps, the OpenWhisk API path via `functions-create-or-update-action` is faster, avoids installing `doctl`, avoids a namespace connect step, and leaves nothing on the user's disk.
 
@@ -30,13 +34,13 @@ If you're unsure which bucket the request falls into — in particular, whether 
 
 ## 1. High-level flow
 
-Execute these phases in order. Do not skip phases. If any phase fails, stop and report the exact error before proceeding.
+When following this guide (standalone, or as optional reference with no skill loaded), execute phases 1–4 in order. Do not skip them. Phase 5 (verify/invoke) is optional and always needs a fresh user yes — never invoke automatically. If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook instead of driving from this copy. If any phase fails, stop and report the exact error before proceeding.
 
 1. **Preflight** — verify `doctl` and the serverless plugin are installed and authenticated.
 2. **Namespace setup** — select or create a Functions namespace, then connect `doctl` to it.
 3. **Project preparation** — either scaffold a new project on disk or validate an existing one.
 4. **Deploy** — run `doctl serverless deploy` and parse the JSON result.
-5. **Verify** — invoke the deployed function and inspect the activation via MCP tools.
+5. **Verify (optional)** — only after a yes, invoke once and classify the result via MCP tools (or skip if the user declines).
 
 ---
 
@@ -51,11 +55,11 @@ doctl version
 ```
 
 - **If the command succeeds:** note the version and continue.
-- **If the command is not found:** install `doctl` using the platform-appropriate command, then re-check:
+- **If the command is not found:** show the platform-appropriate install command, ask, and wait for a yes before running it. Do not install silently.
   - macOS: `brew install doctl`
   - Linux (Debian/Ubuntu): download the latest release tarball from `https://github.com/digitalocean/doctl/releases`, extract, and place `doctl` on `PATH`.
   - Windows: `scoop install doctl` or download the release zip.
-- **If installation requires sudo or user consent:** stop and ask the user to run the install command themselves. Do not run `sudo` without permission.
+- **Never run `sudo` without permission.** If install needs sudo, stop and ask the user to run the command themselves.
 
 ### 2.2 Check `doctl` is authenticated
 
@@ -78,13 +82,9 @@ Run:
 doctl serverless status
 ```
 
-- **If the command succeeds and shows a connected namespace:** continue to Phase 2.3 (you are already connected; you may still want to switch namespaces).
-- **If the command reports the plugin is not installed:** run:
-  ```bash
-  doctl serverless install
-  ```
-  Then re-run `doctl serverless status`.
-- **If `doctl serverless status` reports "not connected":** continue to Phase 2.
+- **If the command succeeds and shows a connected namespace:** continue to **Phase 2 (§3.1)** — list namespaces via MCP and run the §3.3a account-alignment check before any further `doctl` namespace work. Being connected does **not** mean `doctl` and the MCP server are on the same account.
+- **If the command reports the plugin is not installed:** show `doctl serverless install`, ask, and wait for a yes. Only after that yes, run it, then re-run `doctl serverless status`.
+- **If `doctl serverless status` reports "not connected":** continue to **Phase 2 (§3.1)**.
 
 ---
 
@@ -94,15 +94,14 @@ doctl serverless status
 
 Call the MCP tool `functions-list-namespaces`.
 
-- **If zero namespaces exist:** go to 3.2 (create one).
-- **If exactly one namespace exists:** use it. Go to 3.3.
-- **If multiple namespaces exist:** stop and ask the user which namespace to deploy to. Present them as a short list (label, region, UUID). Do not guess.
+- **If zero namespaces exist:** go to 3.2 (create one), then §3.3a before connect.
+- **If one or more namespaces exist:** stop and ask which namespace to deploy to (or whether to create a new one). Present them as a short list (label, region, UUID). Do **not** auto-select even when exactly one exists — the user may want a different region or label. After they confirm an existing namespace, go to **§3.3a**, then §3.3. If they want a new namespace, go to 3.2.
 
-### 3.2 Create a namespace (only if none exist)
+### 3.2 Create a namespace
 
-Stop and ask the user:
+Create only after the user confirms they want a new namespace (zero existing, or they rejected the listed ones). Stop and ask:
 
-> "You don't have any Functions namespaces yet. I'll create one. Which region should I use? (Common choices: `nyc1`, `sfo3`, `fra1`, `sgp1`, `ams3`, `blr1`, `syd1`, `tor1`.) And what label should I use?"
+> "I'll create a Functions namespace. Which region should I use? (Common choices: `nyc1`, `sfo3`, `fra1`, `lon1`, `sgp1`, `ams3`, `blr1`, `syd1`, `tor1`, `mkc1`.) And what label should I use?"
 
 Then call `functions-create-namespace` with the user's answers. Capture the returned `NamespaceID`.
 
@@ -149,7 +148,7 @@ The preferred fix is usually "switch to a `doctl` context the user already has s
    >
    > **(A)** Switch to one of the existing contexts above (tell me which — this is the right choice if one of them is already on the same account as the MCP server).
    >
-   > **(B)** Create a new context called `mcp-digitalocean` using the same API token as the MCP server, and switch to it (use this if none of the existing contexts matches the MCP account).
+   > **(B)** Create a new context called `mcp-digitalocean` for the same account as the MCP server (you run `doctl auth init` interactively), then I switch to it — use this if none of the existing contexts matches the MCP account.
    >
    > **(C)** Stop — you'll fix it yourself."
 
@@ -163,29 +162,27 @@ The preferred fix is usually "switch to a `doctl` context the user already has s
 
    Then re-run the detection in step 1 above. If the mismatch is gone, go to §3.3. If it's still there, the chosen context wasn't actually on the MCP account — go back to step 2 and offer (B) or (C).
 
-   **If the user picks (B) "create a new context from the MCP token":**
+   **If the user picks (B) "create a new context for the MCP account":**
 
-   1. **Read** the DigitalOcean API token from the MCP client's config file using your file-reading tool. Common locations: `~/.cursor/mcp.json`, `~/.config/<client>/mcp.json`, the workspace's `.cursor/mcp.json`. Look for the `mcp-digitalocean` server entry and extract `env.DIGITALOCEAN_API_TOKEN`. Do **not** ask the user to paste the token, and do **not** echo it in any tool call or message.
+   1. **Do not** run `doctl auth init` yourself — not with `--context`, not without it, not with `-t`, and not via stdin. Agent shells are usually non-TTY: `doctl auth init` then fails with `unknown terminal`, and embedding the token in a shell command lands it in history / tool logs.
 
-   2. **Check** whether a context named `mcp-digitalocean` already exists in the `doctl auth list` output from step 1. If yes, skip straight to the switch below. If a later step suggests its stored token is stale, come back and recreate it.
-
-   3. **Create** the context, piping the token via stdin so it never appears as a command-line argument (which would land in shell history):
+   2. **Ask the user** to run this in **their own interactive terminal** and paste a token for the **same** DigitalOcean account as the MCP server (scope must include `function:admin`):
 
       ```bash
-      # Put the token in a shell variable — never echo this variable to the user.
-      # The value comes from what you read from the MCP client config.
-      DO_MCP_TOKEN='<token-value-read-from-the-MCP-config>'
-      printf '%s\n' "$DO_MCP_TOKEN" | doctl auth init --context mcp-digitalocean
-      unset DO_MCP_TOKEN
+      doctl auth init --context mcp-digitalocean
       ```
 
-   4. **Switch** `doctl` to the new context:
+      They can copy the token from the MCP client config (`env.DIGITALOCEAN_API_TOKEN` in e.g. `~/.cursor/mcp.json`) or mint a new token in the control panel. Do **not** read the token from disk and feed it into a command.
+
+   3. Wait until the user confirms auth init succeeded. If a context named `mcp-digitalocean` already existed and they believe its token is current, they may skip step 2 and say so.
+
+   4. After a yes for the context switch, run:
 
       ```bash
       doctl auth switch --context mcp-digitalocean
       ```
 
-   5. Verify with `doctl auth list` that `mcp-digitalocean` is now marked `(current)`, then go to §3.3.
+   5. Verify with `doctl auth list` that `mcp-digitalocean` is `(current)`, re-run detection in step 1, then go to §3.3. If connect still fails, ask them to re-run step 2 to refresh the token.
 
    **If the user picks (C) "stop":** stop. Do not attempt any further `doctl` commands against that namespace in this session.
 
@@ -200,10 +197,9 @@ Pick this variant when the user explicitly says so, or when `doctl auth list` sh
 
 **Guardrails:**
 
-- **Never** run `doctl auth init` without `--context`. That overwrites the user's default context silently.
-- **Never** echo the MCP server's token in any tool output, log line, or message to the user. Redact it in any summary. Pipe via `printf` + stdin; do not put the token on `doctl auth init`'s command line.
+- **Never** run `doctl auth init` yourself — not with `--context`, not without it, not with `-t`, and not via stdin. Always have the user run interactive `doctl auth init --context mcp-digitalocean` in their own terminal (omitting `--context` would overwrite their default context).
+- **Never** put an API token on a command line, in `VAR=… doctl …`, or pipe it to `doctl auth init` on stdin. Do not echo tokens in tool output, logs, or messages. Option (B) is always "user runs interactive `doctl auth init --context mcp-digitalocean`".
 - **Never** switch the active `doctl` context without user consent. The user may have good reasons for the current context being what it is.
-- If you cannot read the MCP client's config (e.g. the token is injected into the server process by a secret manager and is not on disk), option (B) is not available. Show the user option (A) only, or tell them to run `doctl auth init --context mcp-digitalocean` themselves and paste the token.
 
 ### 3.3 Connect `doctl` to the namespace
 
@@ -213,10 +209,10 @@ The **only supported connect path** is:
 doctl serverless connect <hint>
 ```
 
-where `<hint>` is a complete or partial match to the namespace's **label or UUID** (from `functions-list-namespaces`). Tips:
+where `<hint>` is a complete or partial match to the namespace's **label or UUID** the user confirmed in §3.1 (from `functions-list-namespaces`). Tips:
 
-- If the user has exactly one namespace, you can run `doctl serverless connect` with **no argument** — it auto-connects.
-- If the hint matches multiple namespaces, `doctl` shows an interactive picker, which you cannot answer programmatically. Always pass a hint unique enough to identify one namespace.
+- Always pass an explicit hint for the **confirmed** namespace. Do **not** run `doctl serverless connect` with no argument — after a §3.3a context switch, the sole namespace visible to `doctl` may not be the one the user confirmed on the MCP side.
+- If the hint matches multiple namespaces, `doctl` shows an interactive picker, which you cannot answer programmatically. Always pass a hint unique enough to identify one namespace (prefer the UUID).
 - The API token in the `doctl` context must have the `function:admin` scope.
 
 Do **not** use `doctl serverless connect --access-key` as a fallback. That flow is intentionally out of scope for this spec — the supported path is the token-based connect above, with account alignment handled by §3.3a when needed.
@@ -224,8 +220,8 @@ Do **not** use `doctl serverless connect --access-key` as a fallback. That flow 
 Handle the outcomes:
 
 - **If this succeeds:** go to 3.4.
-- **If this fails with "namespace not found":** the most likely cause is that `doctl` and the MCP server are on different DigitalOcean accounts. **Go back to §3.3a** — specifically, run `doctl auth list`, show the user their configured contexts, and let them pick between switching to an existing context (A), creating a new one from the MCP token (B), or stopping (C). Do not guess which context to use. After the user picks and the fix is applied, retry this connect command once. If §3.3a has already been run in this session and the error persists, double-check that the `<hint>` actually matches a namespace in `functions-list-namespaces`.
-- **If this fails with an authentication or scope error** (e.g. "unauthorized", "missing scope", "token does not have function:admin"): stop and tell the user exactly which error you saw. Ask them to re-run `doctl auth init` with a token that has the `function:admin` scope, or to confirm that the existing context's token has that scope. Do **not** try to work around it by minting an access key.
+- **If this fails with "namespace not found":** the most likely cause is that `doctl` and the MCP server are on different DigitalOcean accounts. **Go back to §3.3a** — specifically, run `doctl auth list`, show the user their configured contexts, and let them pick between switching to an existing context (A), creating a new `mcp-digitalocean` context via interactive user-run `doctl auth init` (B), or stopping (C). Do not guess which context to use. Do not read or feed the MCP client token into any command. After the user picks and the fix is applied, retry this connect command once. If §3.3a has already been run in this session and the error persists, double-check that the `<hint>` actually matches a namespace in `functions-list-namespaces`.
+- **If this fails with an authentication or scope error** (e.g. "unauthorized", "missing scope", "token does not have function:admin"): stop and tell the user exactly which error you saw. Ask them to re-run `doctl auth init --context <name>` **themselves** in their own interactive terminal with a token that has the `function:admin` scope, or to confirm that the existing context's token has that scope. Do **not** run `doctl auth init` yourself. Do **not** try to work around it by minting an access key.
 - **If this fails for any other reason:** report the exact error to the user verbatim and stop.
 
 ### 3.4 Verify the connection
@@ -255,7 +251,7 @@ Determine which scenario applies:
 | C. Single file, has deps | User wants one function that imports a third-party library | Scaffold project with deps (4.3) |
 | D. Multi-function | User wants multiple functions, or one function with multiple source files | Scaffold full project (4.4) |
 
-**Preferred scaffolding method for B/C/D:** use `doctl serverless init` to create a starter project, then customize it:
+**Preferred scaffolding method for B/C/D:** show the `doctl serverless init` command. Before asking for a yes, disclose that `init` writes `web: true` (public HTTP). In the same ask, state that you will immediately rewrite to `web: false` unless they approve a public endpoint (§4.7 Public gate). Wait for a yes that covers scaffolding **and** that web choice. Only after that yes, create a starter project, then customize it:
 
 ```bash
 doctl serverless init <project-path>
@@ -263,7 +259,7 @@ doctl serverless init <project-path>
 doctl serverless init <project-path> --language <lang>
 ```
 
-This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. After running `init`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
+This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. **Required immediately after init — before any deploy:** set `web: false` unless the user already approved a public HTTP endpoint in the scaffolding yes above. Do not leave the init default in place. After rewriting `web`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
 
 ### 4.2 Scaffold — single file, no dependencies (Scenario B)
 
@@ -277,7 +273,9 @@ Create exactly this layout at `<project-path>`:
       <function-name>.<ext>
 ```
 
-Where `<ext>` matches the runtime (`.js`, `.py`, `.go`, `.php`). Example `project.yml`:
+Where `<ext>` matches the runtime (`.js`, `.py`, `.go`, `.php`). Example
+`project.yml` (use `web: false` for private API/trigger access — see §4.7;
+the deployer treats an omitted `web` as `true`):
 
 ```yaml
 parameters: {}
@@ -286,8 +284,8 @@ packages:
   - name: default
     actions:
       - name: <function-name>
-        runtime: 'nodejs:20'
-        web: true
+        runtime: 'nodejs:22'
+        web: false
 ```
 
 Write the user's code to `packages/default/<function-name>.<ext>`.
@@ -377,10 +375,12 @@ Use only the runtime strings listed below. The authoritative source is `doctl se
 
 - **Go:** `go:1.17`, `go:1.20`, `go:1.24`, `go:1.25`
 - **Node.js:** `nodejs:14`, `nodejs:18`, `nodejs:22`, `nodejs:24`
-- **PHP:** `php:8.0`, `php:8.2`, `php:8.3`, `php:8.4`, `php:8.5`
+- **PHP:** `php:8.2`, `php:8.3`, `php:8.4`, `php:8.5`
 - **Python:** `python:3.9`, `python:3.11`, `python:3.12`, `python:3.13`
 
-**Recommended defaults** when the user hasn't specified a version: use the highest stable minor of each language family — `go:1.25`, `nodejs:24`, `php:8.5`, `python:3.13`.
+**Do not use `php:8.0`.** It is deprecated; create, update, and invoke are rejected.
+
+**Recommended defaults** when the user hasn't specified a version: `go:1.25`, `nodejs:22`, `php:8.4`, `python:3.12` (platform `:default` kinds). Prefer a listed kind from this section; do not invent unlisted version strings.
 
 If the user requests a runtime not on this list, stop and tell them which runtimes are actually supported. Do not silently substitute.
 
@@ -395,10 +395,23 @@ Requires `doctl` to already be connected (Phase 2 complete).
 ### 4.7 The `web` and `webSecure` fields
 
 - Set `web: true` if the function should be HTTP-accessible as a web endpoint.
-- Set `web: true` + `webSecure: true` for basic-auth-protected web endpoints.
-- Omit both for functions invoked only via the API or triggers.
+- Set `web: true` + `webSecure: '<password>'` for basic-auth-protected web
+  endpoints. On DigitalOcean, `webSecure` must be a password **string** or
+  `false`; boolean `true` is rejected by the deployer.
+- Set **`web: false`** for functions invoked only via the API or triggers.
 
-Ask the user if unclear. Default to `web: true` for anything that looks like an HTTP handler; default to no web access for anything that looks like scheduled / trigger-driven work.
+**Deployer default:** if `web` is omitted on the action (and its package),
+`functions-deployer` sets `web: true` (`adjustWebExportFlags`). Omitting
+`web` does **not** make the function private. Private requires an explicit
+`web: false`.
+
+Ask the user if unclear. Do **not** omit `web` intending privacy, and do
+**not** copy `web: true` from `doctl serverless init` or any template without
+a yes. Public HTTP access makes the function reachable on the internet: state
+that, ask, and wait for a yes before writing `web: true` or leaving `web`
+omitted. Default to `web: false` for scheduled / trigger-driven work, and for
+HTTP-shaped handlers until the user confirms public (or basic-auth via a
+`webSecure` password string — never boolean `true`).
 
 ---
 
@@ -408,7 +421,7 @@ Ask the user if unclear. Default to `web: true` for anything that looks like an 
 
 **What `--remote-build` actually does.** It specifies *where* the build step runs (DigitalOcean-managed runtime container vs. the user's machine). It does **not** by itself cause a build step to exist. A build step only runs when the deployer finds a recognized build trigger in a function's directory — see the dominance rule in Section 4.3. Without a trigger, the deployer produces a passthrough zip regardless of whether `--remote-build` is passed. This is the single most common reason a deploy appears to succeed but the function is broken at cold-start.
 
-Before choosing local vs. remote, confirm that each function with third-party deps has a valid build trigger for its runtime (Python / PHP need `build.sh`; Node.js needs `package.json` or `build.sh`; Go needs `go.mod`). If any function is missing the right trigger, **fix Section 4.3 first** — no flag choice will save you.
+Before choosing local vs. remote, confirm that each function with third-party deps has a valid build trigger for its runtime (Python / PHP need `build.sh`; Node.js needs `package.json` or `build.sh`; Go needs `go.mod`). If any function is missing the right trigger, **stop**: propose the Section 4.3 fix, ask, and wait for a yes before writing build triggers — no flag choice will save you.
 
 Once the triggers are in place, decide between local and remote build using this order:
 
@@ -428,6 +441,17 @@ Once the triggers are in place, decide between local and remote build using this
 Local build is faster (no upload, no cold-start of a builder action) but depends entirely on the user's machine having the correct toolchains, versions, and native libraries. Remote build is slower but portable.
 
 ### 5.2 Run deploy
+
+Before running deploy: name the project path, namespace, whether this will
+replace existing actions, and whether any action will be public (`web: true`
+**or omitted `web`** — both publish; only explicit `web: false` is private).
+If this is a **local** (non-remote) deploy and `project.yml` declares
+`triggers`, also name each schedule (cron in words) — those apply during
+deploy — and include Confirm for each; add Cost / run when any cron is more
+frequent than every 15 minutes. Remote-build / Go default-remote deploys do
+**not** apply `project.yml` triggers (handle those after deploy with MCP
+trigger tools). Ask, and wait for a yes that covers all of the above. Only
+after that yes:
 
 ```bash
 doctl serverless deploy <project-path> -o json [--remote-build]
@@ -457,9 +481,9 @@ The JSON on stdout is a `DeployResponse` object. Key fields:
 Branch on the result:
 
 - **If `failures` is empty and `successes` is non-empty:** the deploy succeeded. Go to Phase 5.
-- **If `failures` is non-empty:** report each failure to the user with the exact error message. Do not try to auto-fix unless the error is obviously a typo in `project.yml` that you just wrote (in which case: fix it, note what you changed, re-run deploy once, and stop if it fails again).
+- **If `failures` is non-empty:** report each failure to the user with the exact error message. Do not auto-fix and redeploy. If the error is obviously a typo in `project.yml` that you just wrote, show the proposed fix, ask, and wait for a yes that covers the fix **and** one redeploy, then apply and redeploy once. Stop if it fails again.
 - **If the command exited non-zero with no parseable JSON:** report the stderr transcript verbatim. Do not hallucinate a reason.
-- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context from the MCP token, or (C) stop. Do not retry the deploy until the alignment is resolved.
+- **If the error mentions "namespace not found," "unknown namespace," "no such namespace," or the deploy is targeting a namespace that is absent from `functions-list-namespaces`:** this is almost always an account mismatch that slipped past or developed since §3.3a ran. Go back to §3.3a — run `doctl auth list`, show the user their contexts, and let them pick (A) switch to an existing context, (B) create/switch to the `mcp-digitalocean` context via interactive user-run `doctl auth init`, or (C) stop. Do not read or feed the MCP client token into any command. After alignment is resolved, ask and wait for a **fresh** yes before running `doctl serverless deploy` again — a prior deploy yes or an auth-switch yes does not cover the next deploy.
 
 ### 5.4 Handle remote-build duration
 
@@ -487,38 +511,41 @@ Call `functions-get-action` with the namespace and action name. Confirm the retu
 
 Do **not** call `functions-invoke-action` automatically. Instead, prepare a proposal and ask the user:
 
-1. Pick a minimal, sensible test payload:
-   - For functions with no required parameters, use `{}`.
-   - For functions with required parameters, use placeholder values that will not cause an expensive or irreversible side effect (for example, for an SMS-sending function propose a payload targeting the user's own number, not a random one).
-2. Present the proposal to the user in roughly this form:
+1. Use the payload the user already gave for testing, or ask them to supply one. Do **not** invent placeholder values.
+   - If they said the function takes no parameters (or there is no payload), propose `{}` and wait for a yes that covers that empty payload.
+   - If parameters are required and they have not supplied values, ask for the payload (or to skip verification). Do not invent placeholders.
+2. Present the proposal to the user in roughly this form (with **their** payload, or `{}` only when they approved empty):
    > "Deploy completed. I'd like to verify the function actually initializes and runs by invoking it once with this payload: `<payload>`. Note: this will execute the function for real, so any side effects (<briefly list what you think the function does — SMS, email, DB write, external API call, etc. — or say "I don't see obvious side effects" if the code looks pure>) will happen. Should I invoke, skip verification, or invoke with a different payload?"
 3. Wait for the user's answer. Three branches:
-   - **Invoke as proposed** — proceed to 6.3.
+   - **Invoke as proposed** — proceed to 6.3 with that approved payload.
    - **Invoke with a different payload** — use the payload the user specifies, then proceed to 6.3.
    - **Skip verification** — go directly to 6.4 and report the deploy as completed-but-unverified.
 
-Remember the user's preference for the rest of the session (see Section 7). If the user says "just verify automatically from now on" or "don't verify unless I ask," carry that policy forward for subsequent deploys in the same conversation.
+If the user says "don't verify unless I ask," honor that for later deploys in
+this conversation. Do **not** treat "verify automatically from now on" as a
+standing yes — each invoke still needs its own yes (see Confirmations).
 
-### 6.3 Inspect the activation and classify the result
+### 6.3 Invoke, then classify the result
 
 **Only reach this step if the user consented to invocation in 6.2.**
 
-Call `functions-list-activations` with `FunctionName` set to the just-deployed function. Get the most recent activation and call `functions-get-activation-logs` and `functions-get-activation-result` on its ID.
+1. Call `functions-invoke-action` with the approved payload (`Blocking` default true). The **invoke response itself** is the primary verification signal — use it first.
+2. Optionally, for deeper diagnosis, call `functions-list-activations` / `functions-get-activation-logs` / `functions-get-activation-result`. Sync web/blocking invokes often leave **no** activation row; do not treat a missing activation as failure if the invoke response already succeeded, and do not classify an older activation as this deploy's check.
 
 Classify the outcome:
 
-- **PASS** — the activation's `statusCode` is 0 (success) and the result matches what the function should return. Continue to 6.4.
+- **PASS** — the invoke response succeeds and the result matches what the function should return. Continue to 6.4.
 - **FAIL — initialization error** — any of these symptoms:
   - Invoke returns HTTP 502 or a body containing "The function did not initialize properly"
-  - Activation logs contain `ModuleNotFoundError` (Python), `Error: Cannot find module` (Node.js), `Fatal error: Uncaught Error: Class ... not found` (PHP), or equivalent missing-dependency errors
+  - Activation logs (when present) contain `ModuleNotFoundError` (Python), `Error: Cannot find module` (Node.js), `Fatal error: Uncaught Error: Class ... not found` (PHP), or equivalent missing-dependency errors
   - Activation `statusCode` is 1 with a dependency-loading error
 
   **Root cause is almost always a missing or broken build step.** Go back to Section 4.3:
-  - Python / PHP: verify a `build.sh` exists in the function's directory and is executable (`chmod +x`). If it's missing, create it using the template in Appendix A and redeploy with `--remote-build`.
-  - Node.js: verify `package.json` lists the missing module under `dependencies` (not `devDependencies`). Redeploy with `--remote-build`.
-  - Go: verify `go.mod` declares the module and all imports resolve with `go mod tidy` locally before redeploying.
+  - Python / PHP: verify a `build.sh` exists in the function's directory and is executable (`chmod +x`). If it's missing, propose creating it from the template in Appendix A.
+  - Node.js: verify `package.json` lists the missing module under `dependencies` (not `devDependencies`).
+  - Go: verify `go.mod` declares the module and all imports resolve with `go mod tidy` locally.
 
-  Report the diagnosis to the user before making any changes. Make one remediation attempt, then stop if it still fails (per Section 7: never rerun a failed deploy more than once without concrete changes or user permission).
+  Report the diagnosis and the proposed file change to the user. Ask, and wait for a yes that covers the change **and** one redeploy, then apply and redeploy once (with `--remote-build` when required). Stop if it still fails.
 
 - **FAIL — runtime error** — the function initialized but threw an exception during execution. This is a code bug, not a deploy bug. Report the exact stack trace from the logs to the user and stop; do not attempt to fix user code without permission.
 
@@ -544,10 +571,10 @@ End with a concise summary:
 
 - **Never hide errors.** If a step fails, report the exact error.
 - **Never fabricate commands.** If you don't know the exact flag, stop and ask the user (or ask to run `--help` first).
-- **Never rerun a failed deploy more than once** without either (a) making a concrete change or (b) getting user permission.
+- **Never rerun a failed deploy** without showing the change, asking, and waiting for a yes that covers the change **and** one redeploy. After that yes, redeploy at most once; stop if it fails again. A prior deploy yes does not cover a later redeploy.
 - **Never delete user files** without explicit permission. This includes `project.yml`, `node_modules`, `.deployed/`, or anything else in the project directory.
-- **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. In particular, when aligning `doctl` to the MCP server's token (§3.3a), pipe the token into `doctl auth init` via `printf` + stdin — never pass it on the command line with `doctl auth init -t <token>` or `echo <literal-token> | ...`, both of which land the token in shell history.
-- **Remember user decisions within the session.** Once the user has answered a question in this conversation — which namespace to use, local vs. remote build, `web` vs. non-web, runtime choice, etc. — do not ask the same question again for subsequent deploys in the same session. Reuse the previous answer. Only re-ask if the user changes the project in a way that invalidates the prior decision (e.g. they add dependencies to a previously dep-free project).
+- **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. For §3.3a option (B), the user runs interactive `doctl auth init --context mcp-digitalocean` themselves — never pass a token with `doctl auth init -t`, `VAR=… doctl …`, `printf | doctl auth init`, or `echo … | doctl auth init`.
+- **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, schedules more frequent than every 15 minutes (with Cost/run disclosure), or invoke — those always need a fresh yes (see Confirmations).
 
 ---
 
@@ -556,18 +583,19 @@ End with a concise summary:
 Stop and ask the user when:
 
 - `doctl` is not installed and installation requires their consent
-- `doctl auth init` has not been run
-- `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate `doctl` with a correctly scoped token. Do not mint an access key as a workaround — that path is not supported by this spec.
-- Multiple namespaces exist and none is obviously the right one
+- `doctl auth init` has not been run — show the command; the user runs it in their own interactive terminal (never run it yourself)
+- Before `doctl serverless init`, project file writes, or `doctl serverless deploy` — name what will change and wait for a yes (see Authority confirmations above)
+- `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate with `doctl auth init --context <name>` themselves. Do not run `auth init` yourself. Do not mint an access key as a workaround — that path is not supported by this spec.
+- Before choosing a namespace target — including when exactly one exists — or before creating a new one (need a region/label yes)
 - Zero namespaces exist (need a region)
 - The user's project is ambiguous (e.g. no clear entrypoint)
 - The required runtime is not on the supported list
-- A deploy failure is not obviously a typo you can fix
-- The user's intent is unclear about `web` / `webSecure` for a function
+- Any deploy failure — show the proposed fix (if any), ask, and wait for a yes that covers the fix **and** one redeploy (§5.3 / §7). Do not silently fix-and-redeploy, even for an obvious typo
+- The user's intent is unclear about `web` / `webSecure` — and before writing `web: true` or leaving `web` omitted (both public; only `web: false` is private)
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
-- Before invoking a deployed function for verification (Section 6.2) — propose the payload and wait for explicit consent. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
-- The local `doctl` context is authenticated to a different DigitalOcean account than the MCP server (§3.3a), and either the user hasn't confirmed whether to realign or the MCP client's token is not readable from disk.
+- Before invoking a deployed function for verification (Section 6.2) — use the user's payload (or ask them for one; never invent placeholders), disclose Cost / run, and wait for a yes. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
+- The local `doctl` context is authenticated to a different DigitalOcean account than the MCP server (§3.3a), and the user hasn't confirmed whether to realign (A/B/C). Do not probe config files for the MCP token.
 
 ---
 
@@ -580,7 +608,11 @@ Stop and ask the user when:
 
 ## Appendix A — Minimal `project.yml` templates
 
-### Node.js, single file, web endpoint
+Set `web: false` unless the user approved a public HTTP endpoint (§4.7).
+**Do not omit `web`** — the deployer defaults omitted `web` to `true`.
+Templates below are private (API/trigger) by default.
+
+### Node.js, single file
 
 ```yaml
 parameters: {}
@@ -589,8 +621,8 @@ packages:
   - name: default
     actions:
       - name: hello
-        runtime: 'nodejs:20'
-        web: true
+        runtime: 'nodejs:22'
+        web: false
 ```
 
 ### Python, function with dependencies
@@ -604,8 +636,8 @@ packages:
   - name: default
     actions:
       - name: fetch
-        runtime: 'python:3.11'
-        web: true
+        runtime: 'python:3.12'
+        web: false
 ```
 
 Directory layout:
@@ -646,7 +678,7 @@ packages:
     actions:
       - name: handler
         runtime: 'php:8.4'
-        web: true
+        web: false
 ```
 
 Directory layout:
@@ -684,7 +716,7 @@ packages:
     actions:
       - name: greet
         runtime: 'nodejs:22'
-        web: true
+        web: false
 ```
 
 Directory layout:
@@ -710,8 +742,8 @@ packages:
   - name: default
     actions:
       - name: handler
-        runtime: 'go:1.22'
-        web: true
+        runtime: 'go:1.25'
+        web: false
 ```
 
 With `packages/default/handler/main.go` and `packages/default/handler/go.mod`. Go functions with no local `build.sh` are compiled remotely by default; you do not need to pass `--remote-build` explicitly for that case, though doing so is harmless.
@@ -725,11 +757,34 @@ packages:
   - name: default
     actions:
       - name: cron-task
-        runtime: 'nodejs:20'
+        runtime: 'nodejs:22'
         web: false
+        triggers:
+          - name: cron-task-hourly
+            sourceType: scheduler
+            sourceDetails:
+              cron: '0 * * * *'
+              withBody:
+                scheduled: true
 ```
 
-Triggers themselves are created separately via the `functions-create-trigger` MCP tool after deploy; they are not declared in `project.yml` in this spec.
+**Remote-build does not apply `project.yml` triggers.** The deployer builds a
+slice that omits `triggers`, and a successful remote build returns without
+calling `deployTriggers`. That includes `--remote-build` and Go's default
+remote compile (no local `build.sh`). For those deploys, create/update the
+schedule **after** the action exists with `functions-create-trigger` /
+`functions-update-trigger`, then confirm it with `functions-get-trigger` /
+`functions-list-triggers`.
+
+Local (non-remote) deploys may declare triggers in `project.yml` as above
+(see the Functions schedule how-to). Redeploying the **same trigger name**
+from `project.yml` on a local path delete-then-creates that schedule. A
+deploy that **omits** `triggers` does **not** delete existing MCP- or
+control-panel schedules — but also does not keep them in sync. Prefer one
+ownership path (MCP trigger tools, or local `project.yml` triggers) and warn
+before mixing. Before any create or update of a trigger, ask and wait for a
+Confirm yes (name and effect). Before any cron more frequent than every 15
+minutes, also state free-allowance / overage and wait for a Cost / run yes.
 
 ---
 
@@ -741,10 +796,10 @@ The authoritative source at any given moment is `doctl serverless status --langu
 |---|---|---|---|
 | Go | `go:1.17`, `go:1.20`, `go:1.24`, `go:1.25` | `.go` | `go.mod` |
 | Node.js | `nodejs:14`, `nodejs:18`, `nodejs:22`, `nodejs:24` | `.js`, `.mjs` | `package.json` |
-| PHP | `php:8.0`, `php:8.2`, `php:8.3`, `php:8.4`, `php:8.5` | `.php` | `composer.json` |
+| PHP | `php:8.2`, `php:8.3`, `php:8.4`, `php:8.5` (`php:8.0` deprecated — do not use) | `.php` | `composer.json` |
 | Python | `python:3.9`, `python:3.11`, `python:3.12`, `python:3.13` | `.py` | `requirements.txt` |
 
-**Defaults when the user doesn't specify a version:** `go:1.25`, `nodejs:24`, `php:8.5`, `python:3.13`.
+**Defaults when the user doesn't specify a version:** `go:1.25`, `nodejs:22`, `php:8.4`, `python:3.12`.
 
 ---
 
@@ -762,8 +817,8 @@ doctl serverless status
 doctl serverless install
 
 # Connect (the only supported path — uses existing doctl API-token auth; requires function:admin scope)
-doctl serverless connect                  # auto-connect if only one namespace
-doctl serverless connect <hint>           # partial match against label or UUID
+# Always pass an explicit hint for the user-confirmed namespace (prefer UUID). Do not omit the hint.
+doctl serverless connect <hint>           # partial match against confirmed label or UUID
 
 # Scaffold a starter project
 doctl serverless init <project-path>
@@ -791,10 +846,10 @@ doctl serverless activations list
 All items verified against `doctl` 1.154.0:
 
 1. Deploy output format → global `-o` / `--output` flag with value `json` (`-o json`)
-2. Connect arg form → positional `<hint>`, partial match against label or UUID; optional if only one namespace
+2. Connect arg form → positional `<hint>`, partial match against the user-confirmed label or UUID; always pass an explicit hint (do not omit for auto-connect)
 3. Remote-build flag → `--remote-build`
 4. Incremental flag → `--incremental` exists on `deploy`
-5. Supported runtime kinds → Go 1.17/1.20/1.24/1.25, Node.js 14/18/22/24, PHP 8.0/8.2/8.3/8.4/8.5, Python 3.9/3.11/3.12/3.13
+5. Supported runtime kinds → Go 1.17/1.20/1.24/1.25, Node.js 14/18/22/24, PHP 8.2/8.3/8.4/8.5 (`php:8.0` deprecated — do not use), Python 3.9/3.11/3.12/3.13. Omitted `web` defaults to `true` in the deployer; private actions need `web: false`.
 
 6. **Build-trigger dominance rule** → `build.sh` (or `build.cmd`) > `package.json` > `.include` > `identify` (passthrough zip). Verified in `functions-deployer/src/finder-builder.ts:1011-1063` (`findSpecialFile`) and confirmed by the e2e fixtures `functions-deployer/e2e/remote-build-python/...` and `functions-deployer/e2e/remote-build-php/...`. Key consequence: Python and PHP have **no automatic dependency builder** — without a `build.sh`, `requirements.txt` / `composer.json` are zipped as plain files and no install runs, producing a broken deploy at cold-start. Node.js has a special `npmBuilder` that fires on `package.json`. Go has its own remote-build path triggered by `go.mod`. This rule is the root cause behind the most common "deploy succeeded but function returns 502 / ModuleNotFoundError" failure.
 
