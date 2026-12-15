@@ -4,7 +4,7 @@
 
 **Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
 
-**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or deploying with omitted `web` (both public; only `web: false` is private), `doctl serverless deploy`, schedules more frequent than every 15 minutes, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private), `doctl serverless deploy` (including any deploy that still has omitted `web`), schedules more frequent than every 15 minutes, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -21,9 +21,9 @@ Before following anything else in this document, classify the user's ask. Most "
 | Single function, single file, no third-party dependencies, no local build step | Prefer the marketplace **functions-deploy** Inline path when that skill is loaded (ask and wait for a yes, then call `functions-create-or-update-action`). Without the skill: name namespace/action/runtime/replace risk, ask and wait for a yes, then call `functions-create-or-update-action`. Stop reading this guide. |
 | User is only invoking / listing / inspecting an already-deployed function | Use the relevant `functions-*` MCP tool. Stop reading this guide. |
 | User is only managing triggers on an already-deployed function | Use `functions-create-trigger` / `functions-update-trigger`. Stop reading this guide. |
-| Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | Follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
-| User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | Follow this guide. |
-| Updating the code of a function that was previously deployed as a multi-file / with-deps project | Follow this guide (incremental deploy via `doctl`). |
+| Multi-file function, or any function with dependencies (`package.json` with non-empty `dependencies`, `requirements.txt`, `go.mod`, `composer.json`), or any `build.sh` / `build.cmd` | If the **functions-deploy** skill is loaded, follow that skill and its bundled `references/deploy-spec.md`. Otherwise follow this guide — you will need `doctl serverless init` + `doctl serverless deploy`, almost certainly with `--remote-build`. |
+| User explicitly asked for a `project.yml` / `doctl` / remote-build deploy, or pointed you at an existing project directory | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook. Otherwise follow this guide. |
+| Updating the code of a function that was previously deployed as a multi-file / with-deps project | If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook (incremental deploy via `doctl`). Otherwise follow this guide. |
 | Updating the code of a function that was previously deployed as inline code | Name namespace/action/replace risk, ask and wait for a yes, then call `functions-create-or-update-action` again. Do not silently "upgrade" it to a project — ask the user first if they now want a project layout. |
 
 **Rule of thumb:** `doctl` + a project directory is the right tool only when a build step or multiple files are genuinely needed. For one file and no deps, the OpenWhisk API path via `functions-create-or-update-action` is faster, avoids installing `doctl`, avoids a namespace connect step, and leaves nothing on the user's disk.
@@ -95,14 +95,13 @@ doctl serverless status
 Call the MCP tool `functions-list-namespaces`.
 
 - **If zero namespaces exist:** go to 3.2 (create one), then §3.3a before connect.
-- **If exactly one namespace exists:** use it. Go to **§3.3a** (account alignment), then §3.3.
-- **If multiple namespaces exist:** stop and ask the user which namespace to deploy to. Present them as a short list (label, region, UUID). Do not guess. Then §3.3a before connect.
+- **If one or more namespaces exist:** stop and ask which namespace to deploy to (or whether to create a new one). Present them as a short list (label, region, UUID). Do **not** auto-select even when exactly one exists — the user may want a different region or label. After they confirm an existing namespace, go to **§3.3a**, then §3.3. If they want a new namespace, go to 3.2.
 
-### 3.2 Create a namespace (only if none exist)
+### 3.2 Create a namespace
 
-Stop and ask the user:
+Create only after the user confirms they want a new namespace (zero existing, or they rejected the listed ones). Stop and ask:
 
-> "You don't have any Functions namespaces yet. I'll create one. Which region should I use? (Common choices: `nyc1`, `sfo3`, `fra1`, `sgp1`, `ams3`, `blr1`, `syd1`, `tor1`.) And what label should I use?"
+> "I'll create a Functions namespace. Which region should I use? (Common choices: `nyc1`, `sfo3`, `fra1`, `lon1`, `sgp1`, `ams3`, `blr1`, `syd1`, `tor1`, `mkc1`.) And what label should I use?"
 
 Then call `functions-create-namespace` with the user's answers. Capture the returned `NamespaceID`.
 
@@ -580,12 +579,12 @@ Stop and ask the user when:
 - `doctl auth init` has not been run
 - Before `doctl serverless init`, project file writes, or `doctl serverless deploy` — name what will change and wait for a yes (see Authority confirmations above)
 - `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate `doctl` with a correctly scoped token. Do not mint an access key as a workaround — that path is not supported by this spec.
-- Multiple namespaces exist and none is obviously the right one
+- Before choosing a namespace target — including when exactly one exists — or before creating a new one (need a region/label yes)
 - Zero namespaces exist (need a region)
 - The user's project is ambiguous (e.g. no clear entrypoint)
 - The required runtime is not on the supported list
 - A deploy failure is not obviously a typo you can fix
-- The user's intent is unclear about `web` / `webSecure` for a function — and before writing `web: true`
+- The user's intent is unclear about `web` / `webSecure` — and before writing `web: true` or leaving `web` omitted (both public; only `web: false` is private)
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
 - Before invoking a deployed function for verification (Section 6.2) — propose the payload and wait for explicit consent. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).

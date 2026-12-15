@@ -65,6 +65,17 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.Contains(t, text, "unknown terminal")
 	require.NotContains(t, text, "printf '%s\\n' \"$DO_MCP_TOKEN\" | doctl auth init")
 	require.Contains(t, text, "create or replace — there is no create-only mode")
+	// Skill authority: project-path rows must defer to the skill when loaded.
+	require.Contains(t, text, "If the **functions-deploy** skill is loaded, follow that skill and its bundled")
+	require.NotContains(t, text, "| Follow this guide — you will need `doctl serverless init`")
+	// Namespace target must be confirmed even when only one exists.
+	require.Contains(t, text, "Do **not** auto-select even when exactly one exists")
+	require.NotContains(t, text, "If exactly one namespace exists:** use it")
+	require.Contains(t, text, "lon1")
+	require.Contains(t, text, "mkc1")
+	// Omitted web is a write-time public gate, not only a deploy-time one.
+	require.Contains(t, text, "writing `web: true` or leaving `web` omitted")
+	require.Contains(t, text, "before writing `web: true` or leaving `web` omitted")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {
