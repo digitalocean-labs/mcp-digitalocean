@@ -46,6 +46,12 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	)
 	require.Contains(t, text, "Do not use `php:8.0`")
 	require.Contains(t, text, "wait for a yes before running it")
+	require.Contains(t, text, "web: false")
+	require.Contains(t, text, "Omitting\n`web` does **not** make the function private")
+	require.Contains(t, text, "Before running deploy")
+	require.Contains(t, text, "scaffolds `web: true`")
+	require.NotContains(t, text, "PHP 8.0/8.2")
+	require.Contains(t, text, "sourceType: scheduler")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {

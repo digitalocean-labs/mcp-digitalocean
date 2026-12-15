@@ -2,7 +2,9 @@
 
 **Audience:** this document is written for an LLM agent that has access to (a) the `mcp-digitalocean` MCP server's `functions-*` tools, (b) a shell execution tool on the user's machine, and (c) a file-writing tool on the user's machine.
 
-**Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**. Do not run install, file-write, deploy, invoke, or other side-effecting steps from this guide without the confirmations the skill requires (ask, and wait for a yes).
+**Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
+
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, namespace create, scaffolding (`doctl serverless init` or project file writes), setting `web: true`, `doctl serverless deploy`, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -253,7 +255,7 @@ Determine which scenario applies:
 | C. Single file, has deps | User wants one function that imports a third-party library | Scaffold project with deps (4.3) |
 | D. Multi-function | User wants multiple functions, or one function with multiple source files | Scaffold full project (4.4) |
 
-**Preferred scaffolding method for B/C/D:** use `doctl serverless init` to create a starter project, then customize it:
+**Preferred scaffolding method for B/C/D:** show the `doctl serverless init` command, ask, and wait for a yes. Only after that yes, create a starter project, then customize it:
 
 ```bash
 doctl serverless init <project-path>
@@ -261,7 +263,7 @@ doctl serverless init <project-path>
 doctl serverless init <project-path> --language <lang>
 ```
 
-This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. After running `init`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
+This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. **Important:** `doctl serverless init` scaffolds `web: true`. Immediately after init — before deploy — set `web: false` unless the user already approved a public HTTP endpoint (§4.7). After running `init`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
 
 ### 4.2 Scaffold — single file, no dependencies (Scenario B)
 
@@ -276,8 +278,8 @@ Create exactly this layout at `<project-path>`:
 ```
 
 Where `<ext>` matches the runtime (`.js`, `.py`, `.go`, `.php`). Example
-`project.yml` (omit `web` unless the user approved a public HTTP endpoint —
-see §4.7):
+`project.yml` (use `web: false` for private API/trigger access — see §4.7;
+the deployer treats an omitted `web` as `true`):
 
 ```yaml
 parameters: {}
@@ -287,6 +289,7 @@ packages:
     actions:
       - name: <function-name>
         runtime: 'nodejs:22'
+        web: false
 ```
 
 Write the user's code to `packages/default/<function-name>.<ext>`.
@@ -397,14 +400,19 @@ Requires `doctl` to already be connected (Phase 2 complete).
 
 - Set `web: true` if the function should be HTTP-accessible as a web endpoint.
 - Set `web: true` + `webSecure: true` for basic-auth-protected web endpoints.
-- Omit both for functions invoked only via the API or triggers.
+- Set **`web: false`** for functions invoked only via the API or triggers.
 
-Ask the user if unclear. Do **not** default to `web: true`, and do **not**
-copy `web: true` from Appendix A templates without a yes. Public HTTP access
-makes the function reachable on the internet: state that, ask, and wait for a
-yes before writing `web: true`. Default to no web access for scheduled /
-trigger-driven work, and for HTTP-shaped handlers until the user confirms
-public (or basic-auth via `webSecure: true`).
+**Deployer default:** if `web` is omitted on the action (and its package),
+`functions-deployer` sets `web: true` (`adjustWebExportFlags`). Omitting
+`web` does **not** make the function private. Private requires an explicit
+`web: false`.
+
+Ask the user if unclear. Do **not** omit `web` intending privacy, and do
+**not** copy `web: true` from `doctl serverless init` or any template without
+a yes. Public HTTP access makes the function reachable on the internet: state
+that, ask, and wait for a yes before writing `web: true`. Default to
+`web: false` for scheduled / trigger-driven work, and for HTTP-shaped handlers
+until the user confirms public (or basic-auth via `webSecure: true`).
 
 ---
 
@@ -434,6 +442,10 @@ Once the triggers are in place, decide between local and remote build using this
 Local build is faster (no upload, no cold-start of a builder action) but depends entirely on the user's machine having the correct toolchains, versions, and native libraries. Remote build is slower but portable.
 
 ### 5.2 Run deploy
+
+Before running deploy: name the project path, namespace, whether this will
+replace existing actions, and whether any action has `web: true`. Ask, and
+wait for a yes. Only after that yes:
 
 ```bash
 doctl serverless deploy <project-path> -o json [--remote-build]
@@ -563,13 +575,14 @@ Stop and ask the user when:
 
 - `doctl` is not installed and installation requires their consent
 - `doctl auth init` has not been run
+- Before `doctl serverless init`, project file writes, or `doctl serverless deploy` — name what will change and wait for a yes (see Authority confirmations above)
 - `doctl serverless connect` fails with an authentication or scope error (e.g. the context's token lacks `function:admin`). Ask the user to re-authenticate `doctl` with a correctly scoped token. Do not mint an access key as a workaround — that path is not supported by this spec.
 - Multiple namespaces exist and none is obviously the right one
 - Zero namespaces exist (need a region)
 - The user's project is ambiguous (e.g. no clear entrypoint)
 - The required runtime is not on the supported list
 - A deploy failure is not obviously a typo you can fix
-- The user's intent is unclear about `web` / `webSecure` for a function
+- The user's intent is unclear about `web` / `webSecure` for a function — and before writing `web: true`
 - The choice between local build and remote build is ambiguous (see section 5.1)
 - Any step requires `sudo`
 - Before invoking a deployed function for verification (Section 6.2) — propose the payload and wait for explicit consent. Never invoke automatically, because invocation triggers whatever side effects the function has (SMS, email, paid API calls, DB writes).
@@ -586,8 +599,9 @@ Stop and ask the user when:
 
 ## Appendix A — Minimal `project.yml` templates
 
-Omit `web` unless the user approved a public HTTP endpoint (§4.7). Templates
-below are private (API/trigger) by default.
+Set `web: false` unless the user approved a public HTTP endpoint (§4.7).
+**Do not omit `web`** — the deployer defaults omitted `web` to `true`.
+Templates below are private (API/trigger) by default.
 
 ### Node.js, single file
 
@@ -599,6 +613,7 @@ packages:
     actions:
       - name: hello
         runtime: 'nodejs:22'
+        web: false
 ```
 
 ### Python, function with dependencies
@@ -613,6 +628,7 @@ packages:
     actions:
       - name: fetch
         runtime: 'python:3.12'
+        web: false
 ```
 
 Directory layout:
@@ -653,6 +669,7 @@ packages:
     actions:
       - name: handler
         runtime: 'php:8.4'
+        web: false
 ```
 
 Directory layout:
@@ -690,6 +707,7 @@ packages:
     actions:
       - name: greet
         runtime: 'nodejs:22'
+        web: false
 ```
 
 Directory layout:
@@ -716,6 +734,7 @@ packages:
     actions:
       - name: handler
         runtime: 'go:1.25'
+        web: false
 ```
 
 With `packages/default/handler/main.go` and `packages/default/handler/go.mod`. Go functions with no local `build.sh` are compiled remotely by default; you do not need to pass `--remote-build` explicitly for that case, though doing so is harmless.
@@ -730,13 +749,24 @@ packages:
     actions:
       - name: cron-task
         runtime: 'nodejs:22'
+        web: false
+        triggers:
+          - name: cron-task-hourly
+            sourceType: scheduler
+            sourceDetails:
+              cron: '0 * * * *'
+              withBody:
+                scheduled: true
 ```
 
 For schedules: prefer declaring the trigger in `project.yml` when using
-`doctl serverless deploy` (see the Functions schedule how-to). Alternatively
-create/update via `functions-create-trigger` / `functions-update-trigger`
-after deploy. Mixing MCP-only triggers with later deploys that omit them can
-overwrite the schedule — warn before mixing.
+`doctl serverless deploy` (see the Functions schedule how-to), then confirm
+the trigger exists after deploy. Alternatively create/update via
+`functions-create-trigger` / `functions-update-trigger` after deploy. Mixing
+MCP-only triggers with later deploys that omit them can overwrite the
+schedule — warn before mixing. If a remote-build / slice path does not apply
+`project.yml` triggers, create the schedule with the MCP trigger tools after
+the action is deployed.
 
 ---
 
@@ -801,7 +831,7 @@ All items verified against `doctl` 1.154.0:
 2. Connect arg form → positional `<hint>`, partial match against label or UUID; optional if only one namespace
 3. Remote-build flag → `--remote-build`
 4. Incremental flag → `--incremental` exists on `deploy`
-5. Supported runtime kinds → Go 1.17/1.20/1.24/1.25, Node.js 14/18/22/24, PHP 8.0/8.2/8.3/8.4/8.5, Python 3.9/3.11/3.12/3.13
+5. Supported runtime kinds → Go 1.17/1.20/1.24/1.25, Node.js 14/18/22/24, PHP 8.2/8.3/8.4/8.5 (`php:8.0` deprecated — do not use), Python 3.9/3.11/3.12/3.13. Omitted `web` defaults to `true` in the deployer; private actions need `web: false`.
 
 6. **Build-trigger dominance rule** → `build.sh` (or `build.cmd`) > `package.json` > `.include` > `identify` (passthrough zip). Verified in `functions-deployer/src/finder-builder.ts:1011-1063` (`findSpecialFile`) and confirmed by the e2e fixtures `functions-deployer/e2e/remote-build-python/...` and `functions-deployer/e2e/remote-build-php/...`. Key consequence: Python and PHP have **no automatic dependency builder** — without a `build.sh`, `requirements.txt` / `composer.json` are zipped as plain files and no install runs, producing a broken deploy at cold-start. Node.js has a special `npmBuilder` that fires on `package.json`. Go has its own remote-build path triggered by `go.mod`. This rule is the root cause behind the most common "deploy succeeded but function returns 502 / ModuleNotFoundError" failure.
 

@@ -80,7 +80,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `ActionName` (string, required): The name of the action to create or update
     - `PackageName` (string, optional): The package to place the action in, if applicable
-    - `Kind` (string, optional): Runtime kind (e.g. nodejs:20, python:3.11, go:default, php:default, blackbox, sequence)
+    - `Kind` (string, optional): Runtime kind (e.g. nodejs:22, python:3.12, go:default, php:default, blackbox, sequence)
     - `Code` (string, optional): The source code for the action (when kind is not blackbox)
     - `Image` (string, optional): Container image name (when kind is blackbox)
     - `Main` (string, optional): Main entrypoint of the action code
@@ -243,7 +243,7 @@ When in doubt — especially if the user might iterate on the function later —
   Arguments:
     - `NamespaceID`: `"fn-abc123-..."`
     - `ActionName`: `"hello"`
-    - `Kind`: `"nodejs:20"`
+    - `Kind`: `"nodejs:22"`
     - `Code`: `"function main(args) { return { body: 'Hello, ' + (args.name || 'World') + '!' } }"`
 
 - **Invoke an action:**
