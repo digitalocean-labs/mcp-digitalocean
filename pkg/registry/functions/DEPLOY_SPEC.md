@@ -4,7 +4,7 @@
 
 **Authority:** when the agent is running under the DigitalOcean Claude / marketplace **functions-deploy** skill, that skill and its bundled `references/deploy-spec.md` are authoritative. This MCP tool output is a **reference copy** for convenience. If this document and the skill disagree, **follow the skill**.
 
-**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private), `doctl serverless deploy` (including any deploy that still has omitted `web`), schedules more frequent than every 15 minutes, and invoke. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
+**Confirmations (skill or standalone):** ask, and wait for a yes, before install, `doctl auth` / context switch, choosing or creating a namespace target (even when only one exists), `functions-create-or-update-action` (create or replace — there is no create-only mode), scaffolding (`doctl serverless init` or project file writes), writing `web: true` or leaving `web` omitted (both public at write time; only `web: false` is private), `doctl serverless deploy` (including any deploy that still has omitted `web`), and invoke. For schedules more frequent than every 15 minutes (create or update, MCP triggers or `project.yml`), first state free-allowance then overage and that each invoke bills at least 100 ms, then ask and wait for a yes. Stating a plan is not that yes. A yes from an earlier step does not cover the next call. When the skill is loaded, follow its safety table; when it is not, apply the same gates from this guide.
 
 Where this guide says "stop and ask the user," stop and ask — do not guess.
 
@@ -34,13 +34,13 @@ If you're unsure which bucket the request falls into — in particular, whether 
 
 ## 1. High-level flow
 
-When following this guide (standalone, or as optional reference with no skill loaded), execute these phases in order. Do not skip phases. If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook instead of driving from this copy. If any phase fails, stop and report the exact error before proceeding.
+When following this guide (standalone, or as optional reference with no skill loaded), execute phases 1–4 in order. Do not skip them. Phase 5 (verify/invoke) is optional and always needs a fresh user yes — never invoke automatically. If the **functions-deploy** skill is loaded, follow that skill and its bundled playbook instead of driving from this copy. If any phase fails, stop and report the exact error before proceeding.
 
 1. **Preflight** — verify `doctl` and the serverless plugin are installed and authenticated.
 2. **Namespace setup** — select or create a Functions namespace, then connect `doctl` to it.
 3. **Project preparation** — either scaffold a new project on disk or validate an existing one.
 4. **Deploy** — run `doctl serverless deploy` and parse the JSON result.
-5. **Verify** — invoke the deployed function and inspect the activation via MCP tools.
+5. **Verify (optional)** — only after a yes, invoke once and classify the result via MCP tools (or skip if the user declines).
 
 ---
 
@@ -209,10 +209,10 @@ The **only supported connect path** is:
 doctl serverless connect <hint>
 ```
 
-where `<hint>` is a complete or partial match to the namespace's **label or UUID** (from `functions-list-namespaces`). Tips:
+where `<hint>` is a complete or partial match to the namespace's **label or UUID** the user confirmed in §3.1 (from `functions-list-namespaces`). Tips:
 
-- If the user has exactly one namespace, you can run `doctl serverless connect` with **no argument** — it auto-connects.
-- If the hint matches multiple namespaces, `doctl` shows an interactive picker, which you cannot answer programmatically. Always pass a hint unique enough to identify one namespace.
+- Always pass an explicit hint for the **confirmed** namespace. Do **not** run `doctl serverless connect` with no argument — after a §3.3a context switch, the sole namespace visible to `doctl` may not be the one the user confirmed on the MCP side.
+- If the hint matches multiple namespaces, `doctl` shows an interactive picker, which you cannot answer programmatically. Always pass a hint unique enough to identify one namespace (prefer the UUID).
 - The API token in the `doctl` context must have the `function:admin` scope.
 
 Do **not** use `doctl serverless connect --access-key` as a fallback. That flow is intentionally out of scope for this spec — the supported path is the token-based connect above, with account alignment handled by §3.3a when needed.
@@ -251,7 +251,7 @@ Determine which scenario applies:
 | C. Single file, has deps | User wants one function that imports a third-party library | Scaffold project with deps (4.3) |
 | D. Multi-function | User wants multiple functions, or one function with multiple source files | Scaffold full project (4.4) |
 
-**Preferred scaffolding method for B/C/D:** show the `doctl serverless init` command, ask, and wait for a yes. Only after that yes, create a starter project, then customize it:
+**Preferred scaffolding method for B/C/D:** show the `doctl serverless init` command. Before asking for a yes, disclose that `init` writes `web: true` (public HTTP). In the same ask, state that you will immediately rewrite to `web: false` unless they approve a public endpoint (§4.7 Public gate). Wait for a yes that covers scaffolding **and** that web choice. Only after that yes, create a starter project, then customize it:
 
 ```bash
 doctl serverless init <project-path>
@@ -259,7 +259,7 @@ doctl serverless init <project-path>
 doctl serverless init <project-path> --language <lang>
 ```
 
-This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. **Important:** `doctl serverless init` scaffolds `web: true`. Immediately after init — before deploy — set `web: false` unless the user already approved a public HTTP endpoint (§4.7). After running `init`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
+This produces a valid `project.yml` and `packages/` layout automatically, which is more reliable than hand-writing the files. **Required immediately after init — before any deploy:** set `web: false` unless the user already approved a public HTTP endpoint in the scaffolding yes above. Do not leave the init default in place. After rewriting `web`, modify the generated files to match the user's code. Only fall back to hand-writing the layout (as described in 4.2–4.4) if `init` is unavailable or produces something the user doesn't want.
 
 ### 4.2 Scaffold — single file, no dependencies (Scenario B)
 
@@ -519,18 +519,19 @@ If the user says "don't verify unless I ask," honor that for later deploys in
 this conversation. Do **not** treat "verify automatically from now on" as a
 standing yes — each invoke still needs its own yes (see Confirmations).
 
-### 6.3 Inspect the activation and classify the result
+### 6.3 Invoke, then classify the result
 
 **Only reach this step if the user consented to invocation in 6.2.**
 
-Call `functions-list-activations` with `FunctionName` set to the just-deployed function. Get the most recent activation and call `functions-get-activation-logs` and `functions-get-activation-result` on its ID.
+1. Call `functions-invoke-action` with the approved payload (`Blocking` default true). The **invoke response itself** is the primary verification signal — use it first.
+2. Optionally, for deeper diagnosis, call `functions-list-activations` / `functions-get-activation-logs` / `functions-get-activation-result`. Sync web/blocking invokes often leave **no** activation row; do not treat a missing activation as failure if the invoke response already succeeded, and do not classify an older activation as this deploy's check.
 
 Classify the outcome:
 
-- **PASS** — the activation's `statusCode` is 0 (success) and the result matches what the function should return. Continue to 6.4.
+- **PASS** — the invoke response succeeds and the result matches what the function should return. Continue to 6.4.
 - **FAIL — initialization error** — any of these symptoms:
   - Invoke returns HTTP 502 or a body containing "The function did not initialize properly"
-  - Activation logs contain `ModuleNotFoundError` (Python), `Error: Cannot find module` (Node.js), `Fatal error: Uncaught Error: Class ... not found` (PHP), or equivalent missing-dependency errors
+  - Activation logs (when present) contain `ModuleNotFoundError` (Python), `Error: Cannot find module` (Node.js), `Fatal error: Uncaught Error: Class ... not found` (PHP), or equivalent missing-dependency errors
   - Activation `statusCode` is 1 with a dependency-loading error
 
   **Root cause is almost always a missing or broken build step.** Go back to Section 4.3:
@@ -567,7 +568,7 @@ End with a concise summary:
 - **Never rerun a failed deploy more than once** without either (a) making a concrete change or (b) getting user permission.
 - **Never delete user files** without explicit permission. This includes `project.yml`, `node_modules`, `.deployed/`, or anything else in the project directory.
 - **Never leak secrets.** API tokens and credentials must not appear in messages to the user, even in error reports. For §3.3a option (B), the user runs interactive `doctl auth init --context mcp-digitalocean` themselves — never pass a token with `doctl auth init -t`, `VAR=… doctl …`, `printf | doctl auth init`, or `echo … | doctl auth init`.
-- **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, or invoke — those always need a fresh yes (see Confirmations).
+- **Remember routing decisions within the session.** Reuse prior answers for which namespace, runtime kind, and local vs. remote build when the project has not changed in a way that invalidates them. Do **not** reuse a prior yes for install, scaffolding, public web (`web: true` or omitted `web`), `doctl serverless deploy`, `functions-create-or-update-action`, schedules more frequent than every 15 minutes (with Cost/run disclosure), or invoke — those always need a fresh yes (see Confirmations).
 
 ---
 
@@ -809,8 +810,8 @@ doctl serverless status
 doctl serverless install
 
 # Connect (the only supported path — uses existing doctl API-token auth; requires function:admin scope)
-doctl serverless connect                  # auto-connect if only one namespace
-doctl serverless connect <hint>           # partial match against label or UUID
+# Always pass an explicit hint for the user-confirmed namespace (prefer UUID). Do not omit the hint.
+doctl serverless connect <hint>           # partial match against confirmed label or UUID
 
 # Scaffold a starter project
 doctl serverless init <project-path>
@@ -838,7 +839,7 @@ doctl serverless activations list
 All items verified against `doctl` 1.154.0:
 
 1. Deploy output format → global `-o` / `--output` flag with value `json` (`-o json`)
-2. Connect arg form → positional `<hint>`, partial match against label or UUID; optional if only one namespace
+2. Connect arg form → positional `<hint>`, partial match against the user-confirmed label or UUID; always pass an explicit hint (do not omit for auto-connect)
 3. Remote-build flag → `--remote-build`
 4. Incremental flag → `--incremental` exists on `deploy`
 5. Supported runtime kinds → Go 1.17/1.20/1.24/1.25, Node.js 14/18/22/24, PHP 8.2/8.3/8.4/8.5 (`php:8.0` deprecated — do not use), Python 3.9/3.11/3.12/3.13. Omitted `web` defaults to `true` in the deployer; private actions need `web: false`.

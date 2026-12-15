@@ -49,8 +49,12 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.Contains(t, text, "web: false")
 	require.Contains(t, text, "Omitting\n`web` does **not** make the function private")
 	require.Contains(t, text, "Before running deploy")
-	require.Contains(t, text, "scaffolds `web: true`")
+	require.Contains(t, text, "init` writes `web: true`")
+	require.Contains(t, text, "Required immediately after init")
 	require.Contains(t, text, "or omitted `web`")
+	require.Contains(t, text, "functions-invoke-action")
+	require.Contains(t, text, "Verify (optional)")
+	require.Contains(t, text, "invoke response itself")
 	require.Contains(t, text, "functions-create-or-update-action")
 	require.Contains(t, text, "webSecure: '<password>'")
 	require.NotContains(t, text, "webSecure: true")
@@ -80,6 +84,10 @@ func TestDeploymentGuideTool_ReturnsEmbeddedSpec(t *testing.T) {
 	require.NotContains(t, text, "from the MCP token")
 	require.NotContains(t, text, "not readable from disk")
 	require.Contains(t, text, "interactive user-run `doctl auth init`")
+	require.Contains(t, text, "first state free-allowance then overage")
+	require.Contains(t, text, "schedules more frequent than every 15 minutes (with Cost/run disclosure)")
+	require.Contains(t, text, "Do **not** run `doctl serverless connect` with no argument")
+	require.NotContains(t, text, "auto-connect if only one namespace")
 }
 
 func TestDeploymentGuideTool_ToolMetadata(t *testing.T) {

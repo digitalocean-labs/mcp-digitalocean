@@ -80,7 +80,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `ActionName` (string, required): The name of the action to create or update
     - `PackageName` (string, optional): The package to place the action in, if applicable
-    - `Kind` (string, optional): Runtime kind (e.g. nodejs:22, python:3.12, go:default, php:default, blackbox, sequence)
+    - `Kind` (string, optional): Runtime kind. Prefer a concrete listed kind (e.g. nodejs:22, python:3.12, go:1.25, php:8.4). Use blackbox or sequence only when the user explicitly asked.
     - `Code` (string, optional): The source code for the action (when kind is not blackbox)
     - `Image` (string, optional): Container image name (when kind is blackbox)
     - `Main` (string, optional): Main entrypoint of the action code
@@ -165,7 +165,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `Name` (string, required): A name for the trigger
     - `Function` (string, required): The name of the function to invoke
-    - `Cron` (string, required): A cron expression defining the schedule (e.g. '*/5 * * * *' for every 5 minutes)
+    - `Cron` (string, required): A cron expression defining the schedule (e.g. '0 */6 * * *' for every 6 hours). Schedules more frequent than every 15 minutes need an explicit user yes after stating free-allowance/overage and that each invoke bills at least 100 ms.
     - `IsEnabled` (boolean, optional): Whether the trigger is enabled. Defaults to true.
     - `Body` (object, optional): Optional JSON payload to pass to the function on each invocation
 
@@ -175,7 +175,7 @@ When in doubt — especially if the user might iterate on the function later —
     - `NamespaceID` (string, required): The UUID of the namespace
     - `TriggerName` (string, required): The name of the trigger to update
     - `IsEnabled` (boolean, optional): Whether the trigger should be enabled or disabled
-    - `Cron` (string, optional): Updated cron expression for the schedule
+    - `Cron` (string, optional): Updated cron expression (e.g. '0 */6 * * *'). Schedules more frequent than every 15 minutes need an explicit user yes after stating free-allowance/overage and that each invoke bills at least 100 ms.
     - `Body` (object, optional): Updated JSON payload to pass to the function
 
 - **functions-delete-trigger**
