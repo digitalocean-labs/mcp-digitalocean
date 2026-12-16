@@ -110,8 +110,8 @@ func (t *Tool) createSandbox(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if body.RestoreFromSnapshotID != "" && (body.Agent != nil || body.WorkspaceID != "" || len(body.Mounts) > 0) {
 		return mcp.NewToolResultError("RestoreFromSnapshotID cannot be combined with Agent, WorkspaceID, or Mounts"), nil
 	}
-	if body.Agent != nil && len(body.Mounts) > 0 {
-		return mcp.NewToolResultError("Agent cannot be combined with Mounts"), nil
+	if body.Agent != nil && (len(body.Mounts) > 0 || len(body.IngressPorts) > 0 || body.MaxTimeoutSeconds != 0) {
+		return mcp.NewToolResultError("Agent cannot be combined with Mounts, IngressPorts, or MaxTimeoutSeconds; set the auto-delete timer with sandbox-update once the sandbox is running"), nil
 	}
 
 	var out sandboxResponse
@@ -285,11 +285,11 @@ func (t *Tool) sandboxTools() []server.ServerTool {
 				mcp.WithArray("AllowIPs", mcp.Description("Exact IPv4 or IPv6 addresses allowed through the proxy. No CIDRs or hostnames."), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithString("VPCUUID", mcp.Description("ID of a VPC in your team and the sandbox's region to route egress through")),
 				mcp.WithString("SubnetUUID", mcp.Description("ID of a subnet within VPCUUID. Defaults to the VPC's default subnet. Requires VPCUUID.")),
-				mcp.WithObject("Agent", mcp.Description("Start the sandbox with a managed coding agent, then talk to it with sandbox-agent-run. Uses the API's snake_case keys: harness (required: claude-code, opencode, codex, cursor, hermes, openhands, crewai, langgraph, or codex-agentapi), model (an inference catalog model ID, e.g. openai-gpt-oss-120b), secrets (e.g. {\"ANTHROPIC_API_KEY\": {\"value\": \"...\"}}), permissions (e.g. {\"default\": \"ask\"} to require approval for every tool call), system_prompt, skills ([{name, description, instructions}]), tools, and framework ({repo, repo_sha}, required for crewai and langgraph). Template must carry the agent: coding-<harness>, e.g. coding-claude-code for claude-code. Cannot be combined with RestoreFromSnapshotID or Mounts, and MaxTimeoutSeconds cannot be set at create time with an agent (set it afterwards with sandbox-update).")),
+				mcp.WithObject("Agent", mcp.Description("Start the sandbox with a managed coding agent, then talk to it with sandbox-agent-run. Uses the API's snake_case keys: harness (required: claude-code, opencode, codex, cursor, hermes, openhands, crewai, langgraph, or codex-agentapi), model (an inference catalog model ID, e.g. openai-gpt-oss-120b), secrets (e.g. {\"ANTHROPIC_API_KEY\": {\"value\": \"...\"}}), permissions (e.g. {\"default\": \"ask\"} to require approval for every tool call), system_prompt, skills ([{name, description, instructions}]), tools, and framework ({repo, repo_sha}, required for crewai and langgraph). Template must carry the agent: coding-<harness>, e.g. coding-claude-code for claude-code. Cannot be combined with RestoreFromSnapshotID, Mounts, IngressPorts, or MaxTimeoutSeconds; the agent gets the default preview ports, and the auto-delete timer is set afterwards with sandbox-update.")),
 				mcp.WithString("WorkspaceID", mcp.Description("Attach a WORKSPACE_STATE_AVAILABLE persistent workspace (see sandbox-workspace-create). Its data outlives the sandbox.")),
-				mcp.WithArray("IngressPorts", mcp.Description("Guest ports the sandbox may publish as preview URLs with sandbox-ingress-get. At most 5, each 1024-65535. Omit for the defaults 8642, 8080, 9090, 8000 and 9000. Fixed for the life of the sandbox."), mcp.Items(map[string]any{"type": "integer"})),
+				mcp.WithArray("IngressPorts", mcp.Description("Guest ports the sandbox may publish as preview URLs with sandbox-ingress-get. At most 5, each 1024-65535. Omit for the defaults 8642, 8080, 9090, 8000 and 9000. Fixed for the life of the sandbox. Cannot be combined with Agent."), mcp.Items(map[string]any{"type": "integer"})),
 				mcp.WithArray("Mounts", mcp.Description("Spaces/S3 buckets to mount, at most 8: [{path, bucket, endpoint, access_key, secret_key, prefix, read_only}]. path must be below /workspace. The keys are stored outside the sandbox and never returned. Cannot be combined with Agent or RestoreFromSnapshotID."), mcp.Items(map[string]any{"type": "object"})),
-				mcp.WithNumber("MaxTimeoutSeconds", mcp.Description("Delete the sandbox automatically this many seconds after it becomes ready, running or paused (60-86400). Omit for no limit. Change it later with sandbox-update.")),
+				mcp.WithNumber("MaxTimeoutSeconds", mcp.Description("Delete the sandbox automatically this many seconds after it becomes ready, running or paused (60-86400). Omit for no limit. Change it later with sandbox-update. Cannot be combined with Agent: set it with sandbox-update once the sandbox is running.")),
 			),
 		},
 		{

@@ -284,6 +284,8 @@ func TestCreateSandboxRejectsInvalidCombinations(t *testing.T) {
 		"restore with workspace": {"RestoreFromSnapshotID": "snap1", "WorkspaceID": "ws1"},
 		"restore with mounts":    {"RestoreFromSnapshotID": "snap1", "Mounts": []any{map[string]any{"path": "/workspace/m"}}},
 		"agent with mounts":      {"Agent": map[string]any{"harness": "opencode"}, "Mounts": []any{map[string]any{"path": "/workspace/m"}}},
+		"agent with ports":       {"Agent": map[string]any{"harness": "opencode"}, "IngressPorts": []any{float64(8080)}},
+		"agent with timeout":     {"Agent": map[string]any{"harness": "opencode"}, "MaxTimeoutSeconds": float64(600)},
 		"agent without harness":  {"Agent": map[string]any{"model": "m"}},
 		"timeout too short":      {"MaxTimeoutSeconds": float64(59)},
 		"timeout too long":       {"MaxTimeoutSeconds": float64(86401)},
@@ -322,16 +324,15 @@ func TestCreateSandboxSendsAgentWorkspacePortsMountsAndTimeout(t *testing.T) {
 		"permissions": map[string]any{"default": "ask"},
 	}
 	res := call(t, tool, "sandbox-create", map[string]any{
-		"Template":     "coding-opencode",
-		"SizeSlug":     "s-1vcpu",
-		"Agent":        agent,
-		"WorkspaceID":  "ws1",
-		"IngressPorts": []any{float64(8080), float64(3000)},
+		"Template":    "coding-opencode",
+		"SizeSlug":    "s-1vcpu",
+		"Agent":       agent,
+		"WorkspaceID": "ws1",
 	})
 	require.False(t, res.IsError, callText(t, res))
 	require.Equal(t, agent, got["agent"])
 	require.Equal(t, "ws1", got["workspace_id"])
-	require.Equal(t, []any{float64(8080), float64(3000)}, got["ingress_ports"])
+	require.NotContains(t, got, "ingress_ports")
 	require.NotContains(t, got, "mounts")
 	require.NotContains(t, got, "max_timeout_seconds")
 
@@ -340,10 +341,12 @@ func TestCreateSandboxSendsAgentWorkspacePortsMountsAndTimeout(t *testing.T) {
 		"Template":          "coding-base",
 		"SizeSlug":          "s-1vcpu",
 		"Mounts":            []any{mount},
+		"IngressPorts":      []any{float64(8080), float64(3000)},
 		"MaxTimeoutSeconds": float64(600),
 	})
 	require.False(t, res.IsError, callText(t, res))
 	require.Equal(t, []any{mount}, got["mounts"])
+	require.Equal(t, []any{float64(8080), float64(3000)}, got["ingress_ports"])
 	require.Equal(t, float64(600), got["max_timeout_seconds"])
 	require.NotContains(t, got, "agent")
 }
