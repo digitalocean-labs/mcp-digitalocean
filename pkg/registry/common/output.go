@@ -247,7 +247,58 @@ func buildSchema[T any](field string) (json.RawMessage, error) {
 		root["$defs"] = defsTree
 	}
 
-	return json.Marshal(root)
+	return json.Marshal(objectSubschemas(root))
+}
+
+// Keywords whose values are subschemas, grouped by how they hold them. Other
+// keywords (enum, const, default, readOnly, ...) hold data, not schemas.
+var (
+	subschemaKeywords = []string{
+		"items", "additionalProperties", "additionalItems", "contains", "propertyNames",
+		"not", "if", "then", "else", "unevaluatedItems", "unevaluatedProperties",
+	}
+	subschemaMapKeywords   = []string{"properties", "patternProperties", "dependentSchemas", "$defs", "definitions"}
+	subschemaArrayKeywords = []string{"allOf", "anyOf", "oneOf", "prefixItems", "items"}
+)
+
+// objectSubschemas rewrites boolean subschemas to their object form: true
+// becomes {} and false becomes {"not":{}}. invopop emits true for any empty
+// schema (an any field, a map[string]any value), which JSON Schema accepts but
+// MCP clients validating against the TypeScript spec do not: they require
+// object subschemas and drop the server's whole tool list over one boolean.
+func objectSubschemas(node any) any {
+	switch v := node.(type) {
+	case bool:
+		if v {
+			return map[string]any{}
+		}
+		return map[string]any{"not": map[string]any{}}
+	case map[string]any:
+		for _, kw := range subschemaKeywords {
+			if child, ok := v[kw]; ok {
+				if _, tuple := child.([]any); !tuple {
+					v[kw] = objectSubschemas(child)
+				}
+			}
+		}
+		for _, kw := range subschemaMapKeywords {
+			if m, ok := v[kw].(map[string]any); ok {
+				for name, child := range m {
+					m[name] = objectSubschemas(child)
+				}
+			}
+		}
+		for _, kw := range subschemaArrayKeywords {
+			if arr, ok := v[kw].([]any); ok {
+				for i, child := range arr {
+					arr[i] = objectSubschemas(child)
+				}
+			}
+		}
+		return v
+	default:
+		return node
+	}
 }
 
 // outputReflector configures invopop for godo types:

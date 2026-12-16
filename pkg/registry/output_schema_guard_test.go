@@ -45,7 +45,46 @@ func TestDeclaredOutputSchemasAreUsable(t *testing.T) {
 			t.Errorf("tool %q: output schema does not compile, so clients cannot validate against it: %v",
 				name, err)
 		}
+
+		var tree any
+		if err := json.Unmarshal(raw, &tree); err == nil {
+			for _, path := range booleanSubschemas(tree, "#") {
+				t.Errorf("tool %q: output schema has a boolean subschema at %s; MCP clients reject the whole tools/list over it",
+					name, path)
+			}
+		}
 	}
+}
+
+// booleanSubschemas returns the paths of named or item subschemas written as
+// true/false rather than an object.
+func booleanSubschemas(node any, path string) []string {
+	var found []string
+	switch v := node.(type) {
+	case map[string]any:
+		for key, child := range v {
+			switch key {
+			case "properties", "patternProperties", "$defs", "definitions":
+				if m, ok := child.(map[string]any); ok {
+					for name, sub := range m {
+						if _, ok := sub.(bool); ok {
+							found = append(found, path+"/"+key+"/"+name)
+						}
+					}
+				}
+			case "items", "additionalProperties":
+				if _, ok := child.(bool); ok {
+					found = append(found, path+"/"+key)
+				}
+			}
+			found = append(found, booleanSubschemas(child, path+"/"+key)...)
+		}
+	case []any:
+		for _, child := range v {
+			found = append(found, booleanSubschemas(child, path+"/[]")...)
+		}
+	}
+	return found
 }
 
 // compileSchema uses the same validator as mcp-go WithOutputSchemaValidation.
