@@ -12,7 +12,7 @@ This directory contains tools and prompts for managing DigitalOcean Model Catalo
 
 - **inference-model-catalog-get-card**  
   Get detailed metadata for a specific model.  
-  **Arguments:** `ModelUUID` (required) - The model's UUID.
+  **Arguments:** `ModelUUID` (catalog ID) and/or `ModelID` (inference model name, e.g. `llama3.3-70b-instruct`); at least one is required. A name passed as `ModelUUID` is retried as a model ID if no catalog entry has that ID.
 
 ## Prompts
 
@@ -72,5 +72,7 @@ Args: {
 - Empty `SearchQuery` returns all available models
 - All price values are per million tokens
 - Context window values can be specified with or without "K" suffix (e.g., "128K" or "128000")
-- Provider and deployment type matching is case-insensitive
+- Provider and deployment type matching is case-insensitive. `Provider` matches the model author (catalog `creator`, e.g. "Meta") or the hosting provider; `DeploymentType` matches any of the model's serving options (e.g. "serverless", "dedicated")
+- Search and search-by-task read at most 1000 catalog entries; search-by-task filters the catalog list directly and does not fetch a card per model
+- The V2 catalog has no agreement or benchmark score, so those fields are no longer returned
 - A valid DigitalOcean API token is required

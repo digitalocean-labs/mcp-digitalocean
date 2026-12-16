@@ -2,11 +2,9 @@ package inferencemodelcatalog
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/digitalocean/godo"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -16,7 +14,6 @@ import (
 const (
 	modalityInput       = "input"
 	modalityOutput      = "output"
-	maxConcurrentFetch  = 20 // Number of parallel API calls
 	targetMatchingCount = 10 // Stop after finding this many matches
 )
 
@@ -91,9 +88,6 @@ func formatModelComparison(model1, model2 *ModelMetadata) string {
 		sb.WriteString(fmt.Sprintf("| **Input Price** | %s | %s |\n", formatPrice(model1.Pricing, true), formatPrice(model2.Pricing, true)))
 		sb.WriteString(fmt.Sprintf("| **Output Price** | %s | %s |\n", formatPrice(model1.Pricing, false), formatPrice(model2.Pricing, false)))
 	}
-	if len(model1.BenchmarkScore) > 0 || len(model2.BenchmarkScore) > 0 {
-		sb.WriteString(fmt.Sprintf("| **Benchmark Score** | %s | %s |\n", formatBenchmarkScore(model1.BenchmarkScore), formatBenchmarkScore(model2.BenchmarkScore)))
-	}
 	if len(model1.Capabilities) > 0 || len(model2.Capabilities) > 0 {
 		sb.WriteString(fmt.Sprintf("| **Capabilities** | %s | %s |\n", formatCapabilities(model1.Capabilities), formatCapabilities(model2.Capabilities)))
 	}
@@ -103,6 +97,11 @@ func formatModelComparison(model1, model2 *ModelMetadata) string {
 	}
 	if model1.ModelAvailability != "" || model2.ModelAvailability != "" {
 		sb.WriteString(fmt.Sprintf("| **Availability** | %s | %s |\n", formatOptionalString(model1.ModelAvailability), formatOptionalString(model2.ModelAvailability)))
+	}
+	if model1.Performance != nil || model2.Performance != nil {
+		sb.WriteString(fmt.Sprintf("| **E2E Latency p50** | %s | %s |\n", formatCatalogPerformance(model1.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.E2ELatencyP50Seconds }), formatCatalogPerformance(model2.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.E2ELatencyP50Seconds })))
+		sb.WriteString(fmt.Sprintf("| **Throughput p50** | %s | %s |\n", formatCatalogPerformance(model1.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.ThroughputP50TokPerS }), formatCatalogPerformance(model2.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.ThroughputP50TokPerS })))
+		sb.WriteString(fmt.Sprintf("| **TTFT p50** | %s | %s |\n", formatCatalogPerformance(model1.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.TTFTP50Seconds }), formatCatalogPerformance(model2.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.TTFTP50Seconds })))
 	}
 
 	// Add descriptions if available
@@ -150,83 +149,35 @@ func (m *ModelTool) handleSearchByTask(ctx context.Context, req mcp.GetPromptReq
 		constraints.maxOutputPrice = &maxOutputPrice
 	}
 
-	client, err := m.client(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
-	}
-
-	uuids, _, err := client.AgentPlatform.SearchModels(ctx, "")
+	// The list rows already carry every field the filters use, so build the
+	// metadata directly from them instead of fetching a card per entry.
+	entries, err := m.listCatalog(ctx, "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to search models: %w", err)
 	}
 
-	// Create a cancellable context to stop fetching once we have enough matches
-	fetchCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	// Fetch models in parallel with controlled concurrency
-	type modelResult struct {
-		model *ModelMetadata
-		err   error
-	}
-
-	results := make(chan modelResult, targetMatchingCount)
-	semaphore := make(chan struct{}, maxConcurrentFetch)
-
-	var wg sync.WaitGroup
-	for _, uuid := range uuids {
-		wg.Add(1)
-		go func(uuid string) {
-			defer wg.Done()
-
-			// Acquire semaphore or stop if cancelled
-			select {
-			case <-fetchCtx.Done():
-				return
-			case semaphore <- struct{}{}:
-				defer func() { <-semaphore }()
-			}
-
-			// Fetch model metadata (will fail if context cancelled)
-			model, err := m.getModelMetadata(fetchCtx, uuid)
-
-			// Send result (non-blocking if context cancelled)
-			select {
-			case results <- modelResult{model: model, err: err}:
-			case <-fetchCtx.Done():
-			}
-		}(uuid)
-	}
-
-	// Close results channel when all goroutines complete
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	// Collect and filter results
 	var matchingModels []*ModelMetadata
-	for result := range results {
-		if result.err != nil {
+	for _, entry := range entries {
+		if entry == nil || entry.ID == "" {
 			continue
 		}
+		model := metadataFromCatalogEntry(entry)
 
 		// Filter by parsed constraints
-		if !matchesConstraints(result.model, constraints) {
+		if !matchesConstraints(model, constraints) {
 			continue
 		}
 
 		// Filter by task relevance if task is provided
-		if task != "" && !matchesTask(result.model, task) {
+		if task != "" && !matchesTask(model, task) {
 			continue
 		}
 
-		matchingModels = append(matchingModels, result.model)
+		matchingModels = append(matchingModels, model)
 
-		// Stop fetching once we have enough good matches
+		// Stop once we have enough good matches
 		if len(matchingModels) >= targetMatchingCount {
-			cancel() // Signal all goroutines to stop
-			break    // Stop collecting results
+			break
 		}
 	}
 
@@ -257,8 +208,13 @@ type taskConstraints struct {
 
 // matchesConstraints checks if a model matches the specified constraints
 func matchesConstraints(model *ModelMetadata, constraints taskConstraints) bool {
-	if constraints.provider != nil && !strings.Contains(strings.ToLower(model.Provider), strings.ToLower(*constraints.provider)) {
-		return false
+	if constraints.provider != nil {
+		want := strings.ToLower(*constraints.provider)
+		// Match the model author (Provider) or the hosting provider.
+		if !strings.Contains(strings.ToLower(model.Provider), want) &&
+			!strings.Contains(strings.ToLower(model.HostingProvider), want) {
+			return false
+		}
 	}
 
 	if constraints.deploymentType != nil && *constraints.deploymentType != "" {
@@ -320,6 +276,7 @@ func matchesTask(model *ModelMetadata, task string) bool {
 	fieldsToCheck := []string{
 		model.Name,
 		model.Provider,
+		model.HostingProvider,
 		model.Type,
 	}
 
@@ -398,11 +355,13 @@ func formatSearchResults(task string, models []*ModelMetadata, constraints taskC
 			sb.WriteString(fmt.Sprintf("- **Input Price**: %s\n", formatPrice(model.Pricing, true)))
 			sb.WriteString(fmt.Sprintf("- **Output Price**: %s\n", formatPrice(model.Pricing, false)))
 		}
-		if len(model.BenchmarkScore) > 0 && string(model.BenchmarkScore) != "null" {
-			sb.WriteString(fmt.Sprintf("- **Benchmark Score**: %s\n", string(model.BenchmarkScore)))
-		}
 		if model.ModelAvailability != "" {
 			sb.WriteString(fmt.Sprintf("- **Availability**: %s\n", model.ModelAvailability))
+		}
+		if model.Performance != nil {
+			sb.WriteString(fmt.Sprintf("- **E2E Latency p50**: %s s\n", formatCatalogPerformance(model.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.E2ELatencyP50Seconds })))
+			sb.WriteString(fmt.Sprintf("- **Throughput p50**: %s tok/s\n", formatCatalogPerformance(model.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.ThroughputP50TokPerS })))
+			sb.WriteString(fmt.Sprintf("- **TTFT p50**: %s s\n", formatCatalogPerformance(model.Performance, func(p *godo.ModelCatalogPerformance) float64 { return p.TTFTP50Seconds })))
 		}
 		if len(model.Capabilities) > 0 {
 			sb.WriteString(fmt.Sprintf("- **Capabilities**: %s\n", strings.Join(model.Capabilities, ", ")))
@@ -484,6 +443,18 @@ func formatOptionalString(s string) string {
 		return "—"
 	}
 	return s
+}
+
+func formatCatalogPerformance(p *godo.ModelCatalogPerformance, value func(*godo.ModelCatalogPerformance) float64) string {
+	if p == nil {
+		return "—"
+	}
+	// The API omits metrics it has no data for, so zero means missing.
+	v := value(p)
+	if v == 0 {
+		return "—"
+	}
+	return strconv.FormatFloat(v, 'g', -1, 64)
 }
 
 func formatParameterCount(count float64) string {
@@ -578,11 +549,4 @@ func formatPrice(pricing *godo.ModelPricing, isInput bool) string {
 	}
 
 	return fmt.Sprintf("$%.2f/M tokens", price)
-}
-
-func formatBenchmarkScore(benchmarkJSON json.RawMessage) string {
-	if len(benchmarkJSON) == 0 || string(benchmarkJSON) == "null" {
-		return "—"
-	}
-	return string(benchmarkJSON)
 }
