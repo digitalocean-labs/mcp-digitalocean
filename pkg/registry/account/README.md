@@ -31,6 +31,29 @@ This directory provides tool-based handlers for interacting with DigitalOcean ac
     - `Page` (number, default: 1): Page number.
     - `PerPage` (number, default: 30): Items per page.
 
+### Product Catalog
+
+The public product catalog (Public Preview) lists what DigitalOcean sells and its current global prices in USD, excluding taxes. Every response includes the `terms` that apply to its prices.
+
+- **catalog-product-group-list**
+  - List the product groups, such as Droplets, in tree order, with the attributes each group's SKUs can be filtered by.
+  - Arguments: _none_
+
+- **catalog-sku-list**
+  - Search the SKUs in a product group and its child groups, or the whole catalog, with their attributes and current prices.
+  - Arguments:
+    - `GroupID` (string): A group `id` from `catalog-product-group-list`, such as `droplets`. Omit to search the whole catalog.
+    - `Filter` (array of strings): Attribute filters a SKU must all match, up to 20, such as `vcpu>=16` or `gpu_model=nvidia_h100`. Operators are `=`, `>`, `>=`, `<` and `<=`.
+    - `MaxMonthlyPrice` (string): Only return prices whose `monthly_cap` is at or below this amount.
+    - `Skus` (array of strings): Only return these SKUs, formatted as `1-XX-XXXXX-XXXXX`, up to 100.
+    - `PageSize` (number, default: 20): SKUs per page, 1 to 100.
+    - `PageToken` (string): The `next_page_token` from the previous response.
+
+- **catalog-product-get**
+  - Get the full pricing of one SKU, including minimum and maximum amounts and usage, allowances, and attributes.
+  - Arguments:
+    - `Sku` (string, required): The SKU, formatted as `1-XX-XXXXX-XXXXX`.
+
 ### Invoices
 
 - **invoice-list**
@@ -92,6 +115,10 @@ This directory provides tool-based handlers for interacting with DigitalOcean ac
 - List invoices (default pagination):
   - Tool: `invoice-list`
   - Arguments: `{}`
+
+- Find Droplets with at least 16 vCPUs for $900 a month or less:
+  - Tool: `catalog-sku-list`
+  - Arguments: `{ "GroupID": "droplets", "Filter": ["vcpu>=16"], "MaxMonthlyPrice": "900" }`
 
 - Create a new SSH key:
   - Tool: `key-create`
