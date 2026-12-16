@@ -546,7 +546,7 @@ func (t *Tool) agentTools() []server.ServerTool {
 			Tool: mcp.NewTool("sandbox-agent-approve",
 				common.WithHints(common.HintsAction),
 				common.WithRisk(common.RiskHigh),
-				mcp.WithDescription("Answer an agent's approval request (a run with status waiting_for_approval). approve lets the agent go ahead with the action in approval.payload, reject refuses it, and defer leaves it pending. Then call sandbox-agent-wait to follow the run. Requires the sandbox:update scope."),
+				mcp.WithDescription("Answer an agent's approval request (a run with status waiting_for_approval). approve lets the agent go ahead with the action in approval.payload, and reject refuses it. A request takes exactly one decision: the first one wins and later calls for the same request change nothing, so defer is final too, not a way to decide later. Then call sandbox-agent-wait to follow the run. Requires the sandbox:update scope."),
 				mcp.WithString("SandboxID", mcp.Required(), mcp.Description("The sandbox ID")),
 				mcp.WithString("RequestID", mcp.Required(), mcp.Description("approval.request_id from sandbox-agent-run or sandbox-agent-wait")),
 				mcp.WithString("Decision", mcp.Required(), mcp.Enum("approve", "reject", "defer"), mcp.Description("approve, reject, or defer")),

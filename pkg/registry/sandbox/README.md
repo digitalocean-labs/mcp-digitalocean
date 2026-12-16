@@ -94,7 +94,7 @@ For a sandbox created with `Agent`.
 |------|-------------|
 | `sandbox-agent-run` | Send a prompt (`Text`) and wait up to `TimeoutSeconds` (default 120, max 600) for the run. Returns `status`, the answer `output`, tool-call and approval `events`, and `last_event_id`. |
 | `sandbox-agent-wait` | Keep waiting for a run (`RunID`), optionally only for events after `After`. Same result as `sandbox-agent-run`. |
-| `sandbox-agent-approve` | Answer an approval request (`RequestID`) with `Decision` `approve`, `reject`, or `defer`, and an optional `Reason`. |
+| `sandbox-agent-approve` | Answer an approval request (`RequestID`) with `Decision` `approve`, `reject`, or `defer`, and an optional `Reason`. A request takes one decision; the first wins, so `defer` is final too. |
 | `sandbox-agent-cancel` | Stop the run in flight, or only `RunID`. |
 | `sandbox-agent-history` | Read the transcript, oldest first, a page of up to `Limit` events after `After`. |
 
