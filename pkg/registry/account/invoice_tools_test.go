@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/digitalocean/godo"
@@ -191,4 +192,25 @@ func TestInvoiceTools_getInvoice(t *testing.T) {
 			require.NotEmpty(t, resp.Content)
 		})
 	}
+}
+
+func TestInvoiceTools_getInvoicePreview(t *testing.T) {
+	client, call := fakeBillingAPI(t, http.StatusOK, `{"invoice_uuid":"9c4c2f6e-4f5a-4d3b-8b2a-1e2f3a4b5c6d",`+
+		`"billing_period":"2026-12","amount":"45.67","product_charges":{"name":"Product charges","amount":"37.00",`+
+		`"items":[{"name":"Droplets","amount":"25.00","count":"2"}]},"taxes":{"name":"Taxes","amount":"9.67"}}`)
+
+	res, err := NewInvoiceTools(client).getInvoicePreview(context.Background(), toolRequest(nil))
+	require.NoError(t, err)
+	require.False(t, res.IsError, resultText(t, res))
+	require.Equal(t, http.MethodGet, call.method)
+	require.Equal(t, "/v2/billing/my/invoices/preview", call.path)
+	require.Contains(t, resultText(t, res), `"billing_period": "2026-12"`)
+}
+
+func TestInvoiceTools_getInvoicePreviewAPIError(t *testing.T) {
+	client, _ := fakeBillingAPI(t, http.StatusTooManyRequests, `{"id":"too_many_requests","message":"rate limit exceeded"}`)
+
+	res, err := NewInvoiceTools(client).getInvoicePreview(context.Background(), toolRequest(nil))
+	require.NoError(t, err)
+	require.True(t, res.IsError)
 }

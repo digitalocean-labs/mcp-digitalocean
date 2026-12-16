@@ -118,6 +118,9 @@ func registerAccountTools(s *server.MCPServer, getClient getClientFn) error {
 	s.AddTools(account.NewBillingTools(getClient).Tools()...)
 	s.AddTools(account.NewInvoiceTools(getClient).Tools()...)
 	s.AddTools(account.NewKeysTool(getClient).Tools()...)
+	s.AddTools(account.NewWalletTools(getClient).Tools()...)
+	s.AddTools(account.NewCostTools(getClient).Tools()...)
+	s.AddTools(account.NewSpendAlertTools(getClient).Tools()...)
 	s.AddTools(account.NewCatalogTools(getClient).Tools()...)
 
 	return nil

@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/digitalocean/godo"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -78,6 +79,20 @@ func (i *InvoiceTools) getInvoice(ctx context.Context, req mcp.CallToolRequest) 
 	return invoiceOut.Result(invoice)
 }
 
+// getInvoicePreview retrieves the month-to-date invoice preview.
+func (i *InvoiceTools) getInvoicePreview(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	client, err := i.client(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
+	}
+
+	var preview InvoicePreview
+	if err := doBillingRequest(ctx, client, http.MethodGet, invoicePreviewPath, nil, nil, &preview); err != nil {
+		return mcp.NewToolResultErrorFromErr("api error", err), nil
+	}
+	return invoicePreviewOut.Result(&preview)
+}
+
 // Tools returns the list of server tools for invoices.
 func (i *InvoiceTools) Tools() []server.ServerTool {
 	return []server.ServerTool{
@@ -102,6 +117,17 @@ func (i *InvoiceTools) Tools() []server.ServerTool {
 				mcp.WithString("InvoiceUUID", mcp.Required(), mcp.Description("The UUID of the invoice")),
 				mcp.WithNumber("Page", mcp.DefaultNumber(defaultInvoicesPage), mcp.Description("Page number")),
 				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultInvoicesPageSize), mcp.Description("Items per page")),
+			),
+		},
+		{
+			Handler: i.getInvoicePreview,
+			Tool: mcp.NewTool("invoice-preview-get",
+				common.WithHints(common.HintsRead),
+				common.WithRisk(common.RiskLow),
+				invoicePreviewOut.Schema(),
+				mcp.WithDescription("Get a preview of this month's invoice so far, broken down into product charges, "+
+					"overages, credits, discounts, and taxes. Amounts change until the month closes. "+
+					"Limited to 10 requests per hour per account."),
 			),
 		},
 	}

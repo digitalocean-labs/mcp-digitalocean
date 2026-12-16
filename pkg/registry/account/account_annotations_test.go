@@ -35,19 +35,38 @@ var expectedAnnotations = map[string]struct {
 	// balance_tools.go
 	"balance-get": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// billing_tools.go
-	"billing-history-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-history-list":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-standing-get":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-bandwidth-usage-get": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-payment-method-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	// cost_tools.go
+	"billing-cost-list":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-cost-dimension-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// catalog_tools.go
 	"catalog-product-group-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"catalog-sku-list":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"catalog-product-get":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// invoice_tools.go
-	"invoice-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"get-invoice":  {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"invoice-list":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"get-invoice":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"invoice-preview-get": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// keys_tools.go
 	"key-create": {false, false, false, false, common.OpUpdate, common.RiskLow, false, false},
 	"key-delete": {false, true, true, false, common.OpDelete, common.RiskMedium, false, false},
 	"key-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"key-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	// spend_alert_tools.go
+	"billing-spend-alert-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-spend-alert-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-spend-alert-create": {false, false, false, false, common.OpCreate, common.RiskLow, false, false},
+	"billing-spend-alert-update": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"billing-spend-alert-delete": {false, true, true, false, common.OpDelete, common.RiskMedium, false, false},
+	// wallet_tools.go
+	"billing-wallet-list":               {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-wallet-auto-reload-update": {false, false, true, false, common.OpUpdate, common.RiskHigh, false, false},
+	"billing-wallet-deposit-list":       {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-wallet-deposit-preview":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"billing-wallet-deposit-create":     {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
 }
 
 func TestToolAnnotations(t *testing.T) {
@@ -62,6 +81,9 @@ func TestToolAnnotations(t *testing.T) {
 	all = append(all, NewBillingTools(clientFn).Tools()...)
 	all = append(all, NewInvoiceTools(clientFn).Tools()...)
 	all = append(all, NewKeysTool(clientFn).Tools()...)
+	all = append(all, NewWalletTools(clientFn).Tools()...)
+	all = append(all, NewCostTools(clientFn).Tools()...)
+	all = append(all, NewSpendAlertTools(clientFn).Tools()...)
 	all = append(all, NewCatalogTools(clientFn).Tools()...)
 
 	if len(all) != len(expectedAnnotations) {
