@@ -27,11 +27,59 @@ func (n *int64String) UnmarshalJSON(b []byte) error {
 
 // Sandbox is a microVM sandbox.
 type Sandbox struct {
-	SandboxID string    `json:"sandbox_id"`
-	Template  string    `json:"template"`
-	State     string    `json:"state"`
-	SizeSlug  string    `json:"size_slug,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	SandboxID              string         `json:"sandbox_id"`
+	Template               string         `json:"template"`
+	State                  string         `json:"state"`
+	SizeSlug               string         `json:"size_slug,omitempty"`
+	CreatedAt              time.Time      `json:"created_at"`
+	WorkspaceID            string         `json:"workspace_id,omitempty"`
+	RestoredFromSnapshotID string         `json:"restored_from_snapshot_id,omitempty"`
+	IngressPorts           []int64String  `json:"ingress_ports,omitempty"`
+	MaxTimeoutSeconds      int32          `json:"max_timeout_seconds,omitempty"`
+	ExpiresAt              *time.Time     `json:"expires_at,omitempty"`
+	Agent                  map[string]any `json:"agent,omitempty"`
+}
+
+// Workspace is a persistent disk that outlives any one sandbox.
+type Workspace struct {
+	WorkspaceID       string      `json:"workspace_id"`
+	Name              string      `json:"name,omitempty"`
+	SizeLimitGiB      int64String `json:"size_limit_gib"`
+	State             string      `json:"state"`
+	AttachedSandboxID string      `json:"attached_sandbox_id,omitempty"`
+	LastSavedAt       *time.Time  `json:"last_saved_at,omitempty"`
+	CreatedAt         time.Time   `json:"created_at"`
+}
+
+// IngressURL is the HTTPS preview URL for one port of a sandbox.
+type IngressURL struct {
+	IngressURLID string      `json:"ingress_url_id"`
+	SandboxID    string      `json:"sandbox_id"`
+	Port         int64String `json:"port"`
+	URL          string      `json:"url"`
+	State        string      `json:"state"`
+	CreatedAt    *time.Time  `json:"created_at,omitempty"`
+}
+
+// ForkResult is the outcome of one fork: exactly one of Sandbox and Error.
+type ForkResult struct {
+	Sandbox *ForkedSandbox `json:"sandbox,omitempty"`
+	Error   *ForkError     `json:"error,omitempty"`
+}
+
+// ForkedSandbox is a sandbox started by a fork.
+type ForkedSandbox struct {
+	SandboxID  string     `json:"sandbox_id"`
+	State      string     `json:"state"`
+	SizeSlug   string     `json:"size_slug,omitempty"`
+	CreatedAt  *time.Time `json:"created_at,omitempty"`
+	SnapshotID string     `json:"snapshot_id"`
+}
+
+// ForkError says why one fork did not start.
+type ForkError struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
 }
 
 // Snapshot is a point-in-time capture of a sandbox.
@@ -92,10 +140,68 @@ type FileEntry struct {
 // --- Request bodies ---
 
 type createSandboxRequest struct {
-	Template            string            `json:"template"`
-	SizeSlug            string            `json:"size_slug"`
-	AllowInternetAccess *bool             `json:"allow_internet_access,omitempty"`
-	EnvVars             map[string]string `json:"env_vars,omitempty"`
+	Template              string            `json:"template"`
+	SizeSlug              string            `json:"size_slug"`
+	AllowInternetAccess   *bool             `json:"allow_internet_access,omitempty"`
+	EnvVars               map[string]string `json:"env_vars,omitempty"`
+	RestoreFromSnapshotID string            `json:"restore_from_snapshot_id,omitempty"`
+	Network               *sandboxNetwork   `json:"network,omitempty"`
+	WorkspaceID           string            `json:"workspace_id,omitempty"`
+	IngressPorts          []int64           `json:"ingress_ports,omitempty"`
+	Mounts                []map[string]any  `json:"mounts,omitempty"`
+	Agent                 map[string]any    `json:"agent,omitempty"`
+	MaxTimeoutSeconds     int64             `json:"max_timeout_seconds,omitempty"`
+}
+
+type updateSandboxRequest struct {
+	MaxTimeoutSeconds int64 `json:"max_timeout_seconds,omitempty"`
+}
+
+type forkSandboxRequest struct {
+	Count int64 `json:"count"`
+}
+
+type rollbackSandboxRequest struct {
+	SnapshotID string `json:"snapshot_id"`
+}
+
+type workspaceCreateRequest struct {
+	Name         string `json:"name,omitempty"`
+	SizeLimitGiB int64  `json:"size_limit_gib"`
+}
+
+type agentRunRequest struct {
+	Text string `json:"text"`
+}
+
+type agentApprovalRequest struct {
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+type agentCancelRequest struct {
+	RunID string `json:"run_id,omitempty"`
+}
+
+type fileTransferStartRequest struct {
+	Path      string `json:"path"`
+	IsArchive bool   `json:"is_archive,omitempty"`
+	AsArchive bool   `json:"as_archive,omitempty"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+}
+
+type fileUploadCommitRequest struct {
+	SHA256 string `json:"sha256,omitempty"`
+}
+
+// sandboxNetwork is the create-time egress configuration. It cannot be
+// changed after the sandbox is created and is not returned by sandbox-get.
+type sandboxNetwork struct {
+	AllowHosts []string `json:"allow_hosts,omitempty"`
+	AllowIPs   []string `json:"allow_ips,omitempty"`
+	VPCUUID    string   `json:"vpc_uuid,omitempty"`
+	SubnetUUID string   `json:"subnet_uuid,omitempty"`
 }
 
 type createSnapshotRequest struct {
@@ -220,19 +326,106 @@ type fileMoveResponse struct {
 	Entry FileEntry `json:"entry"`
 }
 
-type fileUploadResponse struct {
-	Path         string      `json:"path"`
+type workspaceResponse struct {
+	Workspace Workspace `json:"workspace"`
+}
+
+type workspaceListResponse struct {
+	Workspaces    []Workspace `json:"workspaces"`
+	NextPageToken string      `json:"next_page_token,omitempty"`
+}
+
+type ingressURLResponse struct {
+	IngressURL IngressURL `json:"ingress_url"`
+}
+
+type forkResponse struct {
+	Forks []ForkResult `json:"forks"`
+}
+
+type agentCancelResponse struct {
+	Outcome string `json:"outcome"`
+	RunID   string `json:"run_id,omitempty"`
+}
+
+// fileTransferStarted is the response of starting a staged upload or download.
+type fileTransferStarted struct {
+	TransferID string `json:"transfer_id"`
+	Status     string `json:"status"`
+	PartURLs   []struct {
+		PartNumber int32  `json:"part_number"`
+		UploadURL  string `json:"upload_url"`
+	} `json:"part_urls,omitempty"`
+}
+
+// fileTransferStatus is the state of a staged upload or download.
+type fileTransferStatus struct {
+	TransferID   string      `json:"transfer_id"`
+	Status       string      `json:"status"`
 	BytesWritten int64String `json:"bytes_written"`
+	SHA256       string      `json:"sha256"`
+	DownloadURL  string      `json:"download_url"`
+	ExpiresAt    string      `json:"expires_at"`
+	ErrorMessage string      `json:"error_message"`
+}
+
+// FileUploadResult is a file written into a sandbox.
+type FileUploadResult struct {
+	Path         string `json:"path"`
+	BytesWritten int64  `json:"bytes_written"`
+	SHA256       string `json:"sha256"`
 }
 
 // FileDownloadResult is a file read from a sandbox. Content is UTF-8 text when
-// the payload is valid UTF-8, and base64 otherwise (Encoding says which).
+// the payload is valid UTF-8, and base64 otherwise (Encoding says which). A
+// file over the inline limit has no Content; DownloadURL fetches it instead.
 type FileDownloadResult struct {
-	Path      string `json:"path"`
-	SizeBytes int    `json:"size_bytes"`
-	SHA256    string `json:"sha256"`
-	Encoding  string `json:"encoding"`
-	Content   string `json:"content"`
+	Path        string `json:"path"`
+	SizeBytes   int64  `json:"size_bytes"`
+	SHA256      string `json:"sha256"`
+	Encoding    string `json:"encoding,omitempty"`
+	Content     string `json:"content,omitempty"`
+	DownloadURL string `json:"download_url,omitempty"`
+	ExpiresAt   string `json:"expires_at,omitempty"`
+}
+
+// AgentEvent is one event from a sandbox agent's event stream.
+type AgentEvent struct {
+	EventID   string         `json:"event_id"`
+	RunID     string         `json:"run_id,omitempty"`
+	Type      string         `json:"type"`
+	Timestamp string         `json:"timestamp,omitempty"`
+	Data      map[string]any `json:"data,omitempty"`
+}
+
+// AgentApproval is a pending human-in-the-loop request from the agent.
+type AgentApproval struct {
+	RequestID string         `json:"request_id"`
+	Payload   map[string]any `json:"payload,omitempty"`
+}
+
+// AgentRunResult is what one agent run did, up to the point the tool stopped
+// waiting. Status is completed, failed, waiting_for_approval, or running when
+// the wait timed out first.
+type AgentRunResult struct {
+	RunID           string         `json:"run_id"`
+	Status          string         `json:"status"`
+	Output          string         `json:"output"`
+	OutputTruncated bool           `json:"output_truncated,omitempty"`
+	Approval        *AgentApproval `json:"approval,omitempty"`
+	Error           map[string]any `json:"error,omitempty"`
+	Usage           map[string]any `json:"usage,omitempty"`
+	Events          []AgentEvent   `json:"events"`
+	EventsTruncated bool           `json:"events_truncated,omitempty"`
+	LastEventID     string         `json:"last_event_id,omitempty"`
+	Note            string         `json:"note,omitempty"`
+}
+
+// AgentHistoryResult is a slice of an agent's transcript, oldest first.
+type AgentHistoryResult struct {
+	Events      []AgentEvent `json:"events"`
+	HasMore     bool         `json:"has_more"`
+	LastEventID string       `json:"last_event_id,omitempty"`
 }
 
 // ExecResult is the outcome of a one-shot command run with sandbox exec.
@@ -251,22 +444,29 @@ type ExecResult struct {
 // --- Output schemas ---
 
 var (
-	sandboxOut      = common.NewObjectOutput[sandboxResponse]()
-	sandboxListOut  = common.NewObjectOutput[sandboxListResponse]()
-	snapshotOut     = common.NewObjectOutput[snapshotResponse]()
-	snapshotListOut = common.NewObjectOutput[snapshotListResponse]()
-	templateOut     = common.NewObjectOutput[templateResponse]()
-	templateListOut = common.NewObjectOutput[templateListResponse]()
-	buildOut        = common.NewObjectOutput[templateBuildResponse]()
-	buildListOut    = common.NewObjectOutput[templateBuildListResponse]()
-	commandListOut  = common.NewObjectOutput[commandListResponse]()
-	commandStartOut = common.NewObjectOutput[commandStartResponse]()
-	execOut         = common.NewObjectOutput[ExecResult]()
-	fileListOut     = common.NewObjectOutput[fileListResponse]()
-	fileInfoOut     = common.NewObjectOutput[fileInfoResponse]()
-	fileExistsOut   = common.NewObjectOutput[fileExistsResponse]()
-	fileDownloadOut = common.NewObjectOutput[FileDownloadResult]()
-	fileUploadOut   = common.NewObjectOutput[fileUploadResponse]()
-	fileMkdirOut    = common.NewObjectOutput[fileMakeDirectoryResponse]()
-	fileMoveOut     = common.NewObjectOutput[fileMoveResponse]()
+	sandboxOut       = common.NewObjectOutput[sandboxResponse]()
+	sandboxListOut   = common.NewObjectOutput[sandboxListResponse]()
+	snapshotOut      = common.NewObjectOutput[snapshotResponse]()
+	snapshotListOut  = common.NewObjectOutput[snapshotListResponse]()
+	templateOut      = common.NewObjectOutput[templateResponse]()
+	templateListOut  = common.NewObjectOutput[templateListResponse]()
+	buildOut         = common.NewObjectOutput[templateBuildResponse]()
+	buildListOut     = common.NewObjectOutput[templateBuildListResponse]()
+	commandListOut   = common.NewObjectOutput[commandListResponse]()
+	commandStartOut  = common.NewObjectOutput[commandStartResponse]()
+	execOut          = common.NewObjectOutput[ExecResult]()
+	fileListOut      = common.NewObjectOutput[fileListResponse]()
+	fileInfoOut      = common.NewObjectOutput[fileInfoResponse]()
+	fileExistsOut    = common.NewObjectOutput[fileExistsResponse]()
+	fileDownloadOut  = common.NewObjectOutput[FileDownloadResult]()
+	fileUploadOut    = common.NewObjectOutput[FileUploadResult]()
+	fileMkdirOut     = common.NewObjectOutput[fileMakeDirectoryResponse]()
+	fileMoveOut      = common.NewObjectOutput[fileMoveResponse]()
+	workspaceOut     = common.NewObjectOutput[workspaceResponse]()
+	workspaceListOut = common.NewObjectOutput[workspaceListResponse]()
+	ingressURLOut    = common.NewObjectOutput[ingressURLResponse]()
+	forkOut          = common.NewObjectOutput[forkResponse]()
+	agentRunOut      = common.NewObjectOutput[AgentRunResult]()
+	agentHistoryOut  = common.NewObjectOutput[AgentHistoryResult]()
+	agentCancelOut   = common.NewObjectOutput[agentCancelResponse]()
 )

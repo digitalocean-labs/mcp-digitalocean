@@ -33,15 +33,22 @@ func (t *Tool) Tools() []server.ServerTool {
 	tools = append(tools, t.sandboxTools()...)
 	tools = append(tools, t.snapshotTools()...)
 	tools = append(tools, t.templateTools()...)
+	tools = append(tools, t.workspaceTools()...)
 	tools = append(tools, t.commandTools()...)
 	tools = append(tools, t.execTools()...)
 	tools = append(tools, t.fileTools()...)
+	tools = append(tools, t.agentTools()...)
 	return tools
 }
 
 // do sends one JSON API request. body is encoded as JSON when non-nil, and out
 // receives the decoded response when non-nil.
 func (t *Tool) do(ctx context.Context, method, path string, body, out any) error {
+	return t.doWithHeaders(ctx, method, path, nil, body, out)
+}
+
+// doWithHeaders is do with extra request headers, such as Idempotency-Key.
+func (t *Tool) doWithHeaders(ctx context.Context, method, path string, headers map[string]string, body, out any) error {
 	client, err := t.client(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get DigitalOcean client: %w", err)
@@ -50,8 +57,20 @@ func (t *Tool) do(ctx context.Context, method, path string, body, out any) error
 	if err != nil {
 		return err
 	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	_, err = client.Do(ctx, req, out)
 	return err
+}
+
+// idempotencyHeader returns the Idempotency-Key header for the
+// IdempotencyKey argument, or nil when it is not set.
+func idempotencyHeader(args map[string]any) map[string]string {
+	if key := argString(args, "IdempotencyKey"); key != "" {
+		return map[string]string{"Idempotency-Key": key}
+	}
+	return nil
 }
 
 // sandboxPath joins path segments under /v2/sandboxes, escaping each one so a
@@ -140,6 +159,30 @@ func argStringMap(args map[string]any, key string) map[string]string {
 	out := make(map[string]string, len(raw))
 	for k, v := range raw {
 		out[k] = fmt.Sprint(v)
+	}
+	return out
+}
+
+// argIntSlice returns a number-array argument, skipping non-numeric items.
+func argIntSlice(args map[string]any, key string) []int64 {
+	raw, _ := args[key].([]any)
+	out := make([]int64, 0, len(raw))
+	for _, v := range raw {
+		if n, ok := v.(float64); ok {
+			out = append(out, int64(n))
+		}
+	}
+	return out
+}
+
+// argObjectSlice returns an array-of-objects argument, skipping other items.
+func argObjectSlice(args map[string]any, key string) []map[string]any {
+	raw, _ := args[key].([]any)
+	out := make([]map[string]any, 0, len(raw))
+	for _, v := range raw {
+		if m, ok := v.(map[string]any); ok {
+			out = append(out, m)
+		}
 	}
 	return out
 }

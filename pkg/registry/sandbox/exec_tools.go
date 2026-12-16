@@ -75,9 +75,9 @@ func (b *outputBuffer) text() string {
 	return strings.ToValidUTF8(b.buf.String(), "\uFFFD")
 }
 
-// collectExec reads an exec stream until the exit event. The endpoint is
-// documented as server-sent events but its schema describes one JSON envelope
-// per line, so both framings are accepted.
+// collectExec reads an exec stream of one {"result":...} or {"error":...}
+// envelope per line until the exit event. Zero-valued fields such as
+// exit_code 0 are omitted from the envelope.
 func collectExec(r io.Reader) (ExecResult, error) {
 	var (
 		res            ExecResult
@@ -89,8 +89,7 @@ func collectExec(r io.Reader) (ExecResult, error) {
 	scanner.Buffer(make([]byte, 64*1024), maxExecEventBytes)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		line = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if line == "" || strings.HasPrefix(line, ":") || strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "id:") {
+		if line == "" {
 			continue
 		}
 
@@ -157,7 +156,10 @@ func (t *Tool) runExec(ctx context.Context, path string, body any) (ExecResult, 
 	if err != nil {
 		return ExecResult{}, err
 	}
-	req.Header.Set("Accept", "text/event-stream")
+	// With text/event-stream the API sends SSE frames ("event: exit" and a
+	// bare payload) instead of the documented envelope, which collectExec
+	// does not parse.
+	req.Header.Set("Accept", "application/json")
 
 	resp, err := client.DoStream(ctx, req)
 	if err != nil {
@@ -214,7 +216,7 @@ func (t *Tool) execTools() []server.ServerTool {
 				mcp.WithArray("Argv", mcp.Required(), mcp.Description("Program and arguments, e.g. [\"ls\", \"-la\", \"/tmp\"]"), mcp.Items(map[string]any{"type": "string"})),
 				mcp.WithString("Workdir", mcp.Description("Working directory inside the sandbox")),
 				mcp.WithObject("EnvVars", mcp.Description("Environment variables, as a string-to-string object")),
-				mcp.WithNumber("TimeoutSeconds", mcp.Description("Kill the command after this many seconds")),
+				mcp.WithNumber("TimeoutSeconds", mcp.Description("Kill the command after this many seconds. Omit for the service default.")),
 				mcp.WithString("Stdin", mcp.Description("Base64-encoded bytes delivered to stdin, then stdin is closed")),
 			),
 		},

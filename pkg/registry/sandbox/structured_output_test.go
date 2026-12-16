@@ -2,8 +2,6 @@ package sandbox
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -58,10 +56,9 @@ func TestStructuredOutputMatchesSchema(t *testing.T) {
 	buildObj := `{"build_id":"b1","template_id":"t1","status":"TEMPLATE_BUILD_STATUS_SUCCEEDED","created_at":` + ts + `,"updated_at":` + ts + `}`
 	fileEntryObj := `{"name":"a.txt","type":"FILE_ENTRY_TYPE_FILE","path":"/workspace/a.txt","size":"12","mode":420,"permissions":"-rw-r--r--","owner":"root","group":"root","modified_time":` + ts + `}`
 
-	// Payload plus footer for the download fixture.
-	payload := []byte("hello world\n")
-	sum := sha256.Sum256(payload)
-	downloadBody := string(payload) + "DOWSSHA1" + hex.EncodeToString(sum[:]) + "\n"
+	agentSandboxObj := `{"sandbox_id":"sb1","template":"coding-opencode","state":"SANDBOX_STATE_RUNNING","size_slug":"s-1vcpu","created_at":` + ts +
+		`,"workspace_id":"ws1","ingress_ports":[8080,3000],"max_timeout_seconds":600,"expires_at":` + ts + `,"agent":{"harness":"opencode","model":"m"}}`
+	workspaceObj := `{"workspace_id":"ws1","name":"data","size_limit_gib":"10","state":"WORKSPACE_STATE_AVAILABLE","attached_sandbox_id":"","created_at":` + ts + `}`
 
 	const json1 = "application/json"
 	cases := []struct {
@@ -91,8 +88,16 @@ func TestStructuredOutputMatchesSchema(t *testing.T) {
 		{"sandbox-file-exists", map[string]any{"SandboxID": "sb1", "Path": "/workspace/a.txt"}, `{"exists":true}`, json1},
 		{"sandbox-file-make-directory", map[string]any{"SandboxID": "sb1", "Path": "/workspace/d"}, `{"created":true,"entry":` + fileEntryObj + `}`, json1},
 		{"sandbox-file-move", map[string]any{"SandboxID": "sb1", "Source": "/a", "Destination": "/b"}, `{"entry":` + fileEntryObj + `}`, json1},
-		{"sandbox-file-upload", map[string]any{"SandboxID": "sb1", "Path": "/a", "Content": "x"}, `{"path":"/a","bytes_written":"1"}`, json1},
-		{"sandbox-file-download", map[string]any{"SandboxID": "sb1", "Path": "/workspace/a.txt"}, downloadBody, "application/octet-stream"},
+		{"sandbox-update", map[string]any{"SandboxID": "sb1", "MaxTimeoutSeconds": float64(600)}, `{"sandbox":` + agentSandboxObj + `}`, json1},
+		{"sandbox-rollback", map[string]any{"SandboxID": "sb1", "SnapshotID": "snap1"}, `{"sandbox":` + sandboxObj + `}`, json1},
+		{"sandbox-fork", map[string]any{"SandboxID": "sb1", "Count": float64(2)},
+			`{"forks":[{"sandbox":{"sandbox_id":"f1","state":"SANDBOX_STATE_RUNNING","size_slug":"s-1vcpu","created_at":` + ts + `,"snapshot_id":"snap9"}},{"error":{"id":"unprocessable_entity","message":"no capacity"}}]}`, json1},
+		{"sandbox-ingress-get", map[string]any{"SandboxID": "sb1", "Port": float64(8080)},
+			`{"ingress_url":{"ingress_url_id":"i1","sandbox_id":"sb1","port":8080,"url":"https://x.example","state":"INGRESS_URL_STATE_READY","created_at":` + ts + `}}`, json1},
+		{"sandbox-workspace-create", map[string]any{"SizeLimitGiB": float64(10)}, `{"workspace":` + workspaceObj + `}`, json1},
+		{"sandbox-workspace-get", map[string]any{"WorkspaceID": "ws1"}, `{"workspace":` + workspaceObj + `}`, json1},
+		{"sandbox-workspace-list", map[string]any{}, `{"workspaces":[` + workspaceObj + `],"next_page_token":"n"}`, json1},
+		{"sandbox-agent-cancel", map[string]any{"SandboxID": "sb1"}, `{"outcome":"acked","run_id":"r1"}`, json1},
 		{"sandbox-exec-start", map[string]any{"SandboxID": "sb1", "Argv": []any{"echo", "hi"}},
 			`{"result":{"started":{"exec_id":"e1"}}}` + "\n" +
 				`{"result":{"stdout":"aGkK"}}` + "\n" +
@@ -109,4 +114,40 @@ func TestStructuredOutputMatchesSchema(t *testing.T) {
 			callValidated(t, tool, c.name, c.args)
 		})
 	}
+}
+
+// TestStructuredOutputMultiRequestTools covers the tools that make several
+// requests per call: staged transfers and the agent event stream.
+func TestStructuredOutputMultiRequestTools(t *testing.T) {
+	payload := []byte("hello world\n")
+
+	t.Run("sandbox-file-download", func(t *testing.T) {
+		tool, _ := downloadFake(t, payload, len(payload), hexSHA(payload), "")
+		callValidated(t, tool, "sandbox-file-download", map[string]any{"SandboxID": "sb1", "Path": "/workspace/a.txt"})
+	})
+	t.Run("sandbox-file-download over the inline limit", func(t *testing.T) {
+		tool, _ := downloadFake(t, nil, maxInlineFileBytes+1, "abc", "")
+		callValidated(t, tool, "sandbox-file-download", map[string]any{"SandboxID": "sb1", "Path": "/workspace/big"})
+	})
+	t.Run("sandbox-file-upload", func(t *testing.T) {
+		tool, _ := uploadFake(t, http.StatusOK)
+		callValidated(t, tool, "sandbox-file-upload", map[string]any{"SandboxID": "sb1", "Path": "/workspace/a", "Content": "x"})
+	})
+
+	live := sseEvent("e1", "r1", "run.started", map[string]any{"agent": "hi"}) +
+		sseEvent("e2", "r1", "run.token_delta", map[string]any{"text": "ok"}) +
+		sseEvent("e3", "r1", "run.human_input_requested", map[string]any{"hitl_id": "h1", "payload": map[string]any{"category": "permission"}})
+	t.Run("sandbox-agent-run", func(t *testing.T) {
+		f := newAgentFake(t, "r1", streamState("live"), live)
+		callValidated(t, newTestTool(t, f.handler), "sandbox-agent-run", map[string]any{"SandboxID": "sb1", "Text": "x"})
+	})
+	t.Run("sandbox-agent-wait", func(t *testing.T) {
+		replay := live + sseEvent("e4", "r1", "run.completed", map[string]any{"total_tokens_in": 3})
+		f := newAgentFake(t, "", replay, "")
+		callValidated(t, newTestTool(t, f.handler), "sandbox-agent-wait", map[string]any{"SandboxID": "sb1", "RunID": "r1"})
+	})
+	t.Run("sandbox-agent-history", func(t *testing.T) {
+		f := newAgentFake(t, "", live, "")
+		callValidated(t, newTestTool(t, f.handler), "sandbox-agent-history", map[string]any{"SandboxID": "sb1"})
+	})
 }
