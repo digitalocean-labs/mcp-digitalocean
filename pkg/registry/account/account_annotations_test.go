@@ -36,6 +36,10 @@ var expectedAnnotations = map[string]struct {
 	"balance-get": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// billing_tools.go
 	"billing-history-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	// catalog_tools.go
+	"catalog-product-group-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"catalog-sku-list":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"catalog-product-get":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	// invoice_tools.go
 	"invoice-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"get-invoice":  {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -58,6 +62,7 @@ func TestToolAnnotations(t *testing.T) {
 	all = append(all, NewBillingTools(clientFn).Tools()...)
 	all = append(all, NewInvoiceTools(clientFn).Tools()...)
 	all = append(all, NewKeysTool(clientFn).Tools()...)
+	all = append(all, NewCatalogTools(clientFn).Tools()...)
 
 	if len(all) != len(expectedAnnotations) {
 		t.Fatalf("tool count mismatch: registered=%d, expected=%d (add new tools to expectedAnnotations)", len(all), len(expectedAnnotations))
