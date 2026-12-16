@@ -29,7 +29,7 @@ import (
 // region_slug, locked/project_id vs reserved_at). A tool declares a single
 // outputSchema, and the two cannot be merged without changing the emitted
 // JSON, so the payload stays any: the envelope key is described, the resource
-// inside is left open.
+// inside is left open ({}).
 //
 // Left text-only, because each returns a fixed confirmation string rather
 // than a resource, so an output schema would describe nothing: every delete

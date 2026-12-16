@@ -310,6 +310,57 @@ func TestResultRawOmitsStructuredContentForInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestOutputSchemaHasNoBooleanSubschemas(t *testing.T) {
+	type withAny struct {
+		Result any            `json:"result,omitempty"`
+		Meta   map[string]any `json:"meta,omitempty"`
+		Feeds  []any          `json:"feeds,omitempty"`
+		Flag   bool           `json:"flag,omitempty"`
+	}
+
+	t.Run("envelope around any", func(t *testing.T) {
+		out := NewOutput[any]("reserved_ip")
+		want := `{"type":"object","properties":{"reserved_ip":{}},"required":["reserved_ip"]}`
+		if got := string(out.RawSchema()); !jsonEqual(t, got, want) {
+			t.Fatalf("schema = %s, want %s", got, want)
+		}
+		validateAgainst(t, out.RawSchema(), map[string]any{"reserved_ip": map[string]any{"ip": "1.2.3.4"}})
+	})
+
+	t.Run("struct with any fields", func(t *testing.T) {
+		out := NewObjectOutput[withAny]()
+		var schema struct {
+			Props map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(out.RawSchema(), &schema); err != nil {
+			t.Fatalf("schema is not valid JSON: %v", err)
+		}
+		for _, field := range []string{"result", "meta", "feeds"} {
+			if !bytes.HasPrefix(bytes.TrimSpace(schema.Props[field]), []byte("{")) {
+				t.Errorf("property %q = %s, want an object schema", field, schema.Props[field])
+			}
+		}
+		if bytes.Contains(out.RawSchema(), []byte(`"items":true`)) {
+			t.Errorf("items is still a boolean schema: %s", out.RawSchema())
+		}
+		validateAgainst(t, out.RawSchema(), withAny{Result: []int{1}, Meta: map[string]any{"k": 1}, Feeds: []any{"x"}, Flag: true})
+	})
+}
+
+func jsonEqual(t *testing.T, a, b string) bool {
+	t.Helper()
+	var x, y any
+	if err := json.Unmarshal([]byte(a), &x); err != nil {
+		t.Fatalf("unmarshal %s: %v", a, err)
+	}
+	if err := json.Unmarshal([]byte(b), &y); err != nil {
+		t.Fatalf("unmarshal %s: %v", b, err)
+	}
+	xb, _ := json.Marshal(x)
+	yb, _ := json.Marshal(y)
+	return bytes.Equal(xb, yb)
+}
+
 func TestOutputSchemaIsAnObjectEnvelope(t *testing.T) {
 	out := NewOutput[[]godo.Region]("regions")
 
