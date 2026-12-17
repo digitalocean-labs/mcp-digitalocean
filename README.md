@@ -275,6 +275,12 @@ Once connected, ask your assistant things like:
 | volumes                | https://volumes.mcp.digitalocean.com/mcp                | Manage DigitalOcean block storage volumes and volume snapshots.                                                     |
 | vector-databases       | https://vector-databases.mcp.digitalocean.com/mcp       | Create, list, resize, delete, and inspect managed Weaviate vector database clusters.                                |
 
+#### Outbound API surface
+
+Each server's DigitalOcean API client can call only the API hosts and paths that belong to the services it was started with. For example, the databases server can reach `/v2/databases` but not `/v2/account`, even if a tool argument tries to change the path. Redirects returned by the API are not followed.
+
+Set `PRODUCT_SURFACE_GUARD` to `shadow` to log violations without blocking them, or `off` to disable the check. The default is `enforce`.
+
 ---
 
 ### Claude Code

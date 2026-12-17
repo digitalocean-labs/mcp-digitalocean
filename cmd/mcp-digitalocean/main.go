@@ -19,11 +19,13 @@ import (
 	"mcp-digitalocean/internal/oauthmeta"
 	"mcp-digitalocean/internal/openaichallenge"
 	"mcp-digitalocean/internal/resourceid"
+	"mcp-digitalocean/internal/surfaceguard"
 	"mcp-digitalocean/internal/wslogging"
 	"mcp-digitalocean/pkg/registry"
 	"mcp-digitalocean/pkg/registry/docs"
 
 	"github.com/digitalocean/godo"
+	"github.com/hashicorp/go-retryablehttp"
 	"github.com/mark3labs/mcp-go/server"
 	"golang.org/x/oauth2"
 )
@@ -228,6 +230,22 @@ func main() {
 
 	// create logger after adding service attributes
 	logger := slog.New(wsLoggingHandler)
+
+	// Constrain outbound calls to this server's product surface. Enforce by
+	// default; shadow is available for staged rollouts.
+	surfaceMode, surfaceModeErr := surfaceguard.ParseMode(os.Getenv("PRODUCT_SURFACE_GUARD"))
+	if surfaceModeErr != nil {
+		logger.Error("invalid product surface guard configuration", "error", surfaceModeErr)
+		os.Exit(1)
+	}
+	surfaceRules, surfaceErr := registry.ProductSurface(services...)
+	if surfaceErr != nil {
+		logger.Error("failed to build product surface", "error", surfaceErr)
+		os.Exit(1)
+	}
+	surface := surfaceguard.New(*endpointFlag, surfaceRules, surfaceMode, logger)
+	logger.Info("outbound product surface guard configured", "mode", surfaceMode, "rules", len(surfaceRules))
+
 	token := *tokenFlag
 	if token == "" && *transport == "stdio" {
 		logger.Error("DigitalOcean API token not provided. Use --digitalocean-api-token flag or set DIGITALOCEAN_API_TOKEN environment variable")
@@ -361,12 +379,12 @@ func main() {
 
 	// by default, we create a new client per request.
 	getClientFn := func(ctx context.Context) (*godo.Client, error) {
-		return clientFromContext(ctx, *endpointFlag, *userAgent, encryptedResourceHeader)
+		return clientFromContext(ctx, *endpointFlag, *userAgent, encryptedResourceHeader, surface)
 	}
 
 	// if using stdio, we can re-use the client.
 	if *transport == "stdio" {
-		godoClient, err := newGodoClientWithTokenAndEndpoint(context.Background(), token, *endpointFlag, *userAgent, "", "")
+		godoClient, err := newGodoClientWithTokenAndEndpoint(context.Background(), token, *endpointFlag, *userAgent, "", "", surface)
 		if err != nil {
 			logger.Error("Failed to create DigitalOcean client: " + err.Error())
 			os.Exit(1)
@@ -401,7 +419,7 @@ func main() {
 	}
 }
 
-func clientFromContext(ctx context.Context, endpoint string, userAgent string, encryptedResourceHeader string) (*godo.Client, error) {
+func clientFromContext(ctx context.Context, endpoint string, userAgent string, encryptedResourceHeader string, surface *surfaceguard.Surface) (*godo.Client, error) {
 	auth, ok := ctx.Value(middleware.AuthKey{}).(string)
 	if !ok || strings.TrimSpace(auth) == "" {
 		return nil, errors.New("no auth header found")
@@ -420,7 +438,7 @@ func clientFromContext(ctx context.Context, endpoint string, userAgent string, e
 		encryptedResourceHeader = routerResource
 	}
 
-	client, err := newGodoClientWithTokenAndEndpoint(ctx, token, endpoint, userAgent, middleware.CallerUserAgentFromContext(ctx), encryptedResourceHeader)
+	client, err := newGodoClientWithTokenAndEndpoint(ctx, token, endpoint, userAgent, middleware.CallerUserAgentFromContext(ctx), encryptedResourceHeader, surface)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create godo client: %w", err)
 	}
@@ -444,7 +462,7 @@ func splitCallerUserAgent(ua string) (client, router string) {
 // router token goes ahead of this server's own and the client's value goes
 // last, e.g.
 // "mcp-router/1db28da do-remote-mcp/1.6.8 godo/1.236.0 Cursor/0.48.2".
-func newGodoClientWithTokenAndEndpoint(ctx context.Context, token string, endpoint string, userAgent string, callerUserAgent string, encryptedResourceHeader string) (*godo.Client, error) {
+func newGodoClientWithTokenAndEndpoint(ctx context.Context, token string, endpoint string, userAgent string, callerUserAgent string, encryptedResourceHeader string, surface *surfaceguard.Surface) (*godo.Client, error) {
 	cleanToken := strings.Trim(strings.TrimSpace(token), "'")
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: cleanToken})
 	oauthClient := oauth2.NewClient(ctx, ts)
@@ -483,11 +501,30 @@ func newGodoClientWithTokenAndEndpoint(ctx context.Context, token string, endpoi
 	if err != nil {
 		return nil, err
 	}
+	installOutboundPolicy(client, surface)
 	// godo.SetUserAgent can only prepend; godo reads UserAgent per request.
 	if clientUserAgent != "" {
 		client.UserAgent += " " + clientUserAgent
 	}
 	return client, nil
+}
+
+// installOutboundPolicy applies the surface guard and disables redirects on
+// the client godo actually uses. With retries enabled godo wraps the supplied
+// client in go-retryablehttp, so the inner client needs the redirect policy too.
+func installOutboundPolicy(client *godo.Client, surface *surfaceguard.Surface) {
+	if client == nil || client.HTTPClient == nil {
+		return
+	}
+	transport := client.HTTPClient.Transport
+	if oauthTransport, ok := transport.(*oauth2.Transport); ok {
+		if retryTransport, ok := oauthTransport.Base.(*retryablehttp.RoundTripper); ok &&
+			retryTransport.Client != nil && retryTransport.Client.HTTPClient != nil {
+			retryTransport.Client.HTTPClient.CheckRedirect = surfaceguard.NoRedirect
+		}
+	}
+	client.HTTPClient.Transport = surface.Transport(transport)
+	client.HTTPClient.CheckRedirect = surfaceguard.NoRedirect
 }
 
 // parseScopes splits a comma-separated SCOPES value into the list advertised

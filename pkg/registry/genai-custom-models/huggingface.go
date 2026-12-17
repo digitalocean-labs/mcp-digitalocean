@@ -8,9 +8,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"mcp-digitalocean/internal/surfaceguard"
 )
 
 var huggingFaceModelsAPIBase = "https://huggingface.co/api/models"
+
+var huggingFaceHTTPClient = &http.Client{CheckRedirect: surfaceguard.NoRedirect}
 
 // fetchHuggingFaceCommitSHA resolves the default-branch commit for a Hugging Face repo.
 // Overridden in unit tests.
@@ -46,7 +50,7 @@ func defaultFetchHuggingFaceCommitSHA(ctx context.Context, repoID, hfToken strin
 		req.Header.Set("Authorization", "Bearer "+hfToken)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := huggingFaceHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("hugging face API request failed: %w", err)
 	}
