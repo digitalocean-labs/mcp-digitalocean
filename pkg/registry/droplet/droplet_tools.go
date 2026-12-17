@@ -408,5 +408,5 @@ func (d *DropletTool) Tools() []server.ServerTool {
 			),
 		},
 	}
-	return tools
+	return append(tools, d.resourceTools()...)
 }

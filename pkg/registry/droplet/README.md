@@ -57,6 +57,21 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   **Arguments:**  
   - `ID` (number, required): Droplet ID
 
+- **droplet-list-backup-policies**  
+  List the backup policy currently applied to each Droplet. Supports pagination.  
+  **Arguments:**  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-supported-backup-policies**  
+  List the backup policies available to the account.  
+  **Arguments:** none
+
+- **droplet-list-associated-resources**  
+  List the billable resources that would be destroyed if the Droplet is deleted.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
 ---
 
 ### Droplet Actions Tools
