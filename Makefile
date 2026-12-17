@@ -43,3 +43,14 @@ format-check:
 
 gen:
 	go generate ./...
+
+# BUMP=major|minor|patch make bump_version   open a PR bumping the version
+# BUMP=major|minor|patch make tag            tag main after that PR merges
+BUMP ?= patch
+
+.PHONY: bump_version tag
+bump_version:
+	BUMP=$(BUMP) bash ./scripts/release.sh bump
+
+tag:
+	BUMP=$(BUMP) bash ./scripts/release.sh tag
