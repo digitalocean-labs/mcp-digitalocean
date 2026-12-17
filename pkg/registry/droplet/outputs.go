@@ -149,6 +149,9 @@ var (
 	imageSummariesOut = common.NewOutput[[]imageSummary]("images")
 	sizeSummariesOut  = common.NewOutput[[]sizeSummary]("sizes")
 
+	// dropletsOut carries the full create response for droplet-create-multiple.
+	dropletsOut = common.NewOutput[[]godo.Droplet]("droplets")
+
 	actionOut  = common.NewOutput[*godo.Action]("action")
 	actionsOut = common.NewOutput[[]godo.Action]("actions")
 )
