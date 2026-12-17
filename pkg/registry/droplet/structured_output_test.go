@@ -263,3 +263,26 @@ func TestStructuredOutputForImageList(t *testing.T) {
 	require.Equal(t, []string{"base"}, envelope.Images[0].Tags)
 	require.Equal(t, "available", envelope.Images[0].Status)
 }
+
+// droplet-snapshots reuses the image summary shape; validate the structured
+// contract end to end through the real server.
+func TestStructuredOutputForDropletSnapshots(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDroplets := NewMockDropletsService(ctrl)
+	mockDroplets.EXPECT().
+		Snapshots(gomock.Any(), 123, gomock.Any()).
+		Return([]godo.Image{{ID: 456, Name: "snapshot-1", Type: "snapshot"}}, nil, nil).
+		Times(1)
+
+	tool := setupDropletToolWithMocks(mockDroplets, NewMockDropletActionsService(ctrl))
+	structured, _ := callTool(t, tool.Tools(), "droplet-snapshots", map[string]any{"ID": float64(123)})
+
+	var envelope struct {
+		Snapshots []map[string]any `json:"snapshots"`
+	}
+	require.NoError(t, json.Unmarshal(structured, &envelope))
+	require.Len(t, envelope.Snapshots, 1)
+	require.Equal(t, "snapshot-1", envelope.Snapshots[0]["name"])
+}

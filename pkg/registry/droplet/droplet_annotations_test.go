@@ -36,6 +36,12 @@ var expectedAnnotations = map[string]struct {
 	"droplet-backup-policy":      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-action":             {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"droplet-list":               {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-neighbors":          {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+
+	// droplet_resource_tools.go
+	"droplet-snapshots":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-backups":      {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"droplet-actions-list": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 
 	// droplet_actions_tools.go
 	"reboot-droplet":                  {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
