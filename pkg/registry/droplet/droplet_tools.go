@@ -407,6 +407,16 @@ func (d *DropletTool) Tools() []server.ServerTool {
 				mcp.WithNumber("PerPage", mcp.DefaultNumber(defaultListPerPage), mcp.Description("Items per page (max 200)")),
 			),
 		},
+		{
+			Handler: d.getDropletNeighbors,
+			Tool: mcp.NewTool("droplet-neighbors",
+				common.WithHints(common.HintsRead),
+				common.WithRisk(common.RiskLow),
+				neighborsOut.Schema(),
+				mcp.WithDescription("List a droplet's neighbors (droplets on the same physical host)"),
+				mcp.WithNumber("ID", mcp.Required(), mcp.Description("ID of the droplet")),
+			),
+		},
 	}
-	return tools
+	return append(tools, d.resourceTools()...)
 }

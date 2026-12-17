@@ -671,3 +671,49 @@ func TestDropletTool_MissingRequiredArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestDropletTool_getDropletNeighbors(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tests := []struct {
+		name        string
+		args        map[string]any
+		mockSetup   func(*MockDropletsService)
+		expectError bool
+	}{
+		{
+			name: "Successful list",
+			args: map[string]any{"ID": float64(123)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().
+					Neighbors(gomock.Any(), 123).
+					Return([]godo.Droplet{{ID: 456, Name: "neighbor-1"}}, nil, nil).
+					Times(1)
+			},
+		},
+		{
+			name: "API error",
+			args: map[string]any{"ID": float64(456)},
+			mockSetup: func(m *MockDropletsService) {
+				m.EXPECT().Neighbors(gomock.Any(), 456).Return(nil, nil, errors.New("api error")).Times(1)
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDroplets := NewMockDropletsService(ctrl)
+			mockActions := NewMockDropletActionsService(ctrl)
+			if tc.mockSetup != nil {
+				tc.mockSetup(mockDroplets)
+			}
+			tool := setupDropletToolWithMocks(mockDroplets, mockActions)
+
+			resp, err := tool.getDropletNeighbors(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectError, resp.IsError)
+		})
+	}
+}
