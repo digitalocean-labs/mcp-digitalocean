@@ -10,6 +10,7 @@ Thank you for your interest in contributing! Please follow these guidelines to h
 - [Testing](#testing)
 - [Commit Messages](#commit-messages)
 - [Pull Requests](#pull-requests)
+- [Releasing](#releasing)
 - [Reporting Issues](#reporting-issues)
 - [Contact](#contact)
 
@@ -53,6 +54,39 @@ Thank you for your interest in contributing! Please follow these guidelines to h
 - Provide a clear description of your changes.
 - Link related issues.
 - Ensure all tests pass and code is linted.
+
+## Releasing
+
+Releases are for maintainers with push access to `digitalocean-labs/mcp-digitalocean`. Pushing a `vX.Y.Z` tag runs the release workflow, which publishes the GitHub release, the npm package, and the Docker images, so always cut releases with the make targets below rather than tagging by hand.
+
+`BUMP` is `major`, `minor`, or `patch`, and defaults to `patch`.
+
+1. **Bump the version.** From an up-to-date `main` with no local changes, run:
+
+   ```bash
+   make bump_version                # e.g. 1.6.14 -> 1.6.15
+   BUMP=minor make bump_version     # e.g. 1.6.14 -> 1.7.0
+   ```
+
+   This pulls `main`, updates `mcpVersion` in `cmd/mcp-digitalocean/main.go` and the version in `scripts/npm/package.json`, commits them on a `release_X.Y.Z` branch, pushes it, and opens a PR with `gh`. If `gh` is unavailable, it prints a link to open the PR in the browser. Set `PR_REMOTE=<remote>` to push the branch to a fork instead of `origin`.
+
+2. **Merge the PR.** Include any other changes meant for the release before this point; the tag is created on whatever `main` is when you run the next step.
+
+3. **Tag the release.** Back on `main`, with the same `BUMP` you used in step 1, run:
+
+   ```bash
+   make tag
+   ```
+
+   This pulls `main`, works out the next version from the latest tag on GitHub, asks for confirmation, and pushes an annotated `vX.Y.Z` tag on the tip of `main`.
+
+Both targets refuse to run when the release would be inconsistent, for example when:
+
+- you are not on `main`, have uncommitted changes, or local `main` has commits that are not on `origin/main`;
+- the version in `main.go` and `package.json` does not match the tag being created, which usually means the bump PR has not merged or `BUMP` is wrong;
+- `main` is already tagged, or a previous version bump was merged but never tagged.
+
+Tags are read from GitHub, not your local clone, so stale local tags do not affect the result. If `make tag` reports that a tag already exists locally, delete it with `git tag -d vX.Y.Z` and run it again.
 
 ## Reporting Issues
 
