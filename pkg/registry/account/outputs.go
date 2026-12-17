@@ -11,8 +11,10 @@ import (
 // the emitted structuredContent cannot disagree. Collections go under the
 // plural resource name, single resources under the singular one.
 //
-// key-delete stays text-only: a confirmation message has no payload. Catalog
-// responses pair their payload with the API's terms, so they're published as-is.
+// key-delete and billing-spend-alert-delete stay text-only: a confirmation
+// message has no payload. Responses that already pair several top-level fields
+// (wallets, deposit pages, cost dimensions, bandwidth usage, and catalog
+// responses with their terms) are published as-is.
 var (
 	accountOut        = common.NewOutput[*godo.Account]("account")
 	actionOut         = common.NewOutput[*godo.Action]("action")
@@ -23,6 +25,20 @@ var (
 	invoiceListOut    = common.NewOutput[*godo.InvoiceList]("invoices")
 	keyOut            = common.NewOutput[*godo.Key]("key")
 	keysOut           = common.NewOutput[[]godo.Key]("keys")
+
+	walletsOut               = common.NewObjectOutput[*Wallets]()
+	walletAutoReloadOut      = common.NewOutput[*WalletAutoReload]("auto_reload")
+	walletDepositsOut        = common.NewObjectOutput[*WalletDepositList]()
+	walletDepositOut         = common.NewOutput[*WalletDeposit]("deposit")
+	walletDepositPreviewOut  = common.NewOutput[*WalletDepositPreview]("deposit_preview")
+	billingCostsOut          = common.NewOutput[[]BillingCostPeriod]("periods")
+	billingCostDimensionsOut = common.NewObjectOutput[*BillingCostDimensions]()
+	invoicePreviewOut        = common.NewOutput[*InvoicePreview]("invoice_preview")
+	billingStandingOut       = common.NewOutput[*BillingStanding]("standing")
+	bandwidthUsageOut        = common.NewObjectOutput[*BandwidthUsage]()
+	paymentMethodsOut        = common.NewOutput[[]PaymentMethod]("payment_methods")
+	spendAlertOut            = common.NewOutput[*SpendAlert]("spend_alert")
+	spendAlertsOut           = common.NewOutput[[]SpendAlert]("spend_alerts")
 
 	catalogProductGroupsOut = common.NewObjectOutput[*CatalogProductGroups]()
 	catalogSkusOut          = common.NewObjectOutput[*CatalogSkuList]()
