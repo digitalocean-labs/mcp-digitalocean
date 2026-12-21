@@ -2,7 +2,6 @@ package inferencemodelcatalog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 
@@ -435,37 +434,6 @@ func TestFormatPrice(t *testing.T) {
 	}
 }
 
-func TestFormatBenchmarkScore(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    json.RawMessage
-		expected string
-	}{
-		{
-			name:     "empty",
-			input:    json.RawMessage{},
-			expected: "—",
-		},
-		{
-			name:     "null",
-			input:    json.RawMessage("null"),
-			expected: "—",
-		},
-		{
-			name:     "valid json",
-			input:    json.RawMessage(`{"mmlu": 0.85, "hellaswag": 0.79}`),
-			expected: `{"mmlu": 0.85, "hellaswag": 0.79}`,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			result := formatBenchmarkScore(tc.input)
-			require.Equal(t, tc.expected, result)
-		})
-	}
-}
-
 func TestFormatSearchResults_NoModels(t *testing.T) {
 	constraints := taskConstraints{
 		maxInputPrice:  stringPtr("5.0"),
@@ -534,7 +502,6 @@ func TestFormatModelComparison(t *testing.T) {
 			InputPricePerMillion:  3.0,
 			OutputPricePerMillion: 15.0,
 		},
-		BenchmarkScore: json.RawMessage(`{"mmlu": 0.85}`),
 	}
 
 	model2 := &ModelMetadata{
@@ -575,27 +542,27 @@ func TestHandleModelComparison_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	model1 := &godo.Model{
-		Uuid:              "uuid-1",
-		Name:              "llama-3.3-70b-instruct",
-		Provider:          "Meta",
-		Type:              "chat",
-		ContextWindow:     "128K tokens",
-		ModelAvailability: "Serverless",
+	model1 := &godo.ModelCatalogEntryV2{
+		ID:            "uuid-1",
+		Name:          "llama-3.3-70b-instruct",
+		Provider:      "Meta",
+		Type:          "chat",
+		ContextWindow: "128K tokens",
+		Serving:       []string{"Serverless"},
 	}
 
-	model2 := &godo.Model{
-		Uuid:              "uuid-2",
-		Name:              "gpt-4o",
-		Provider:          "OpenAI",
-		Type:              "chat",
-		ContextWindow:     "128K tokens",
-		ModelAvailability: "Dedicated",
+	model2 := &godo.ModelCatalogEntryV2{
+		ID:            "uuid-2",
+		Name:          "gpt-4o",
+		Provider:      "OpenAI",
+		Type:          "chat",
+		ContextWindow: "128K tokens",
+		Serving:       []string{"Dedicated"},
 	}
 
 	mock := NewMockAgentPlatformService(ctrl)
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-1").Return(model1, nil, nil)
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-2").Return(model2, nil, nil)
+	mock.EXPECT().GetModelCatalogCardV2(gomock.Any(), "uuid-1", "").Return(model1, nil, nil)
+	mock.EXPECT().GetModelCatalogCardV2(gomock.Any(), "uuid-2", "").Return(model2, nil, nil)
 
 	tool := setupModelToolWithMock(mock)
 
@@ -673,32 +640,35 @@ func TestHandleSearchByTask_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mock := NewMockAgentPlatformService(ctrl)
-	mock.EXPECT().SearchModels(gomock.Any(), "").Return([]string{"uuid-1", "uuid-2"}, nil, nil)
-
-	model1 := &godo.Model{
-		Uuid:     "uuid-1",
+	model1 := &godo.ModelCatalogEntryV2{
+		ID:       "uuid-1",
 		Name:     "llama-3.3-70b-instruct",
-		Provider: "Meta",
+		Creator:  "Meta",
+		Provider: "MODEL_PROVIDER_DIGITALOCEAN",
+		Serving:  []string{"MODEL_SERVING_SERVERLESS", "MODEL_SERVING_DEDICATED"},
 		Type:     "chat",
-		Pricing: &godo.ModelPricing{
+		Pricing: &godo.ModelCatalogPricing{ModelPricing: godo.ModelPricing{
 			InputPricePerMillion:  3.0,
 			OutputPricePerMillion: 15.0,
-		},
+		}},
 	}
-	model2 := &godo.Model{
-		Uuid:     "uuid-2",
+	model2 := &godo.ModelCatalogEntryV2{
+		ID:       "uuid-2",
 		Name:     "gpt-4o",
-		Provider: "OpenAI",
+		Creator:  "OpenAI",
+		Provider: "MODEL_PROVIDER_DIGITALOCEAN",
+		Serving:  []string{"MODEL_SERVING_SERVERLESS"},
 		Type:     "chat",
-		Pricing: &godo.ModelPricing{
+		Pricing: &godo.ModelCatalogPricing{ModelPricing: godo.ModelPricing{
 			InputPricePerMillion:  5.0,
 			OutputPricePerMillion: 15.0,
-		},
+		}},
 	}
 
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-1").Return(model1, nil, nil)
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-2").Return(model2, nil, nil)
+	// Only the list call is expected: no per-entry card fetches.
+	mock := NewMockAgentPlatformService(ctrl)
+	mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).
+		Return(&godo.ModelCatalogV2List{Data: []*godo.ModelCatalogEntryV2{model1, model2}}, nil, nil)
 
 	tool := setupModelToolWithMock(mock)
 
@@ -720,7 +690,75 @@ func TestHandleSearchByTask_Success(t *testing.T) {
 
 	textContent := result.Messages[0].Content.(mcp.TextContent)
 	require.Contains(t, textContent.Text, "Model Search Results")
-	require.Contains(t, textContent.Text, "Matching Models")
+	require.Contains(t, textContent.Text, "Matching Models (2 found)")
+	require.Contains(t, textContent.Text, "- **Availability**: serverless, dedicated\n")
+}
+
+func TestHandleSearchByTask_ProviderFilterMatchesCreatorAndHost(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	entries := []*godo.ModelCatalogEntryV2{
+		{ID: "uuid-1", Name: "llama-3.3-70b-instruct", Creator: "Meta", Provider: "MODEL_PROVIDER_DIGITALOCEAN", Type: "chat"},
+		{ID: "uuid-2", Name: "gpt-4o", Creator: "OpenAI", Provider: "MODEL_PROVIDER_DIGITALOCEAN", Type: "chat"},
+	}
+
+	tests := []struct {
+		name        string
+		provider    string
+		wantPresent []string
+		wantAbsent  []string
+	}{
+		{name: "by creator", provider: "meta", wantPresent: []string{"llama-3.3-70b-instruct"}, wantAbsent: []string{"gpt-4o"}},
+		{name: "by hosting provider", provider: "digitalocean", wantPresent: []string{"llama-3.3-70b-instruct", "gpt-4o"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := NewMockAgentPlatformService(ctrl)
+			mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).
+				Return(&godo.ModelCatalogV2List{Data: entries}, nil, nil)
+			tool := setupModelToolWithMock(mock)
+
+			req := mcp.GetPromptRequest{
+				Params: mcp.GetPromptParams{Arguments: map[string]string{"Provider": tc.provider}},
+			}
+			result, err := tool.handleSearchByTask(context.Background(), req)
+			require.NoError(t, err)
+
+			text := result.Messages[0].Content.(mcp.TextContent).Text
+			for _, want := range tc.wantPresent {
+				require.Contains(t, text, want)
+			}
+			for _, absent := range tc.wantAbsent {
+				require.NotContains(t, text, absent)
+			}
+		})
+	}
+}
+
+func TestHandleSearchByTask_DedicatedFilterMatchesAnyServingOption(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mock := NewMockAgentPlatformService(ctrl)
+	mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).Return(&godo.ModelCatalogV2List{
+		Data: []*godo.ModelCatalogEntryV2{
+			{ID: "uuid-1", Name: "both-model", Serving: []string{"MODEL_SERVING_SERVERLESS", "MODEL_SERVING_DEDICATED"}},
+			{ID: "uuid-2", Name: "serverless-only-model", Serving: []string{"MODEL_SERVING_SERVERLESS"}},
+		},
+	}, nil, nil)
+	tool := setupModelToolWithMock(mock)
+
+	req := mcp.GetPromptRequest{
+		Params: mcp.GetPromptParams{Arguments: map[string]string{"DeploymentType": "Dedicated"}},
+	}
+	result, err := tool.handleSearchByTask(context.Background(), req)
+	require.NoError(t, err)
+
+	text := result.Messages[0].Content.(mcp.TextContent).Text
+	require.Contains(t, text, "both-model")
+	require.NotContains(t, text, "serverless-only-model")
 }
 
 func TestHandleSearchByTask_MissingArguments(t *testing.T) {
@@ -745,7 +783,7 @@ func TestHandleSearchByTask_SearchError(t *testing.T) {
 	defer ctrl.Finish()
 
 	mock := NewMockAgentPlatformService(ctrl)
-	mock.EXPECT().SearchModels(gomock.Any(), "").Return(nil, nil, errors.New("API unavailable"))
+	mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).Return(nil, nil, errors.New("API unavailable"))
 
 	tool := setupModelToolWithMock(mock)
 
@@ -763,19 +801,16 @@ func TestHandleSearchByTask_SearchError(t *testing.T) {
 	require.Contains(t, err.Error(), "failed to search models")
 }
 
-func TestHandleSearchByTask_ModelFetchError(t *testing.T) {
+func TestHandleSearchByTask_SkipsEntriesWithoutID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
 	mock := NewMockAgentPlatformService(ctrl)
-	mock.EXPECT().SearchModels(gomock.Any(), "").Return([]string{"uuid-1", "uuid-2"}, nil, nil)
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-1").Return(nil, nil, errors.New("model not found"))
-	// Should continue with uuid-2
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-2").Return(&godo.Model{
-		Uuid:     "uuid-2",
-		Name:     "gpt-4o",
-		Provider: "OpenAI",
-		Type:     "chat",
+	mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).Return(&godo.ModelCatalogV2List{
+		Data: []*godo.ModelCatalogEntryV2{
+			{Name: "no-id-model", Type: "chat"},
+			{ID: "uuid-2", Name: "gpt-4o", Creator: "OpenAI", Type: "chat"},
+		},
 	}, nil, nil)
 
 	tool := setupModelToolWithMock(mock)
@@ -789,12 +824,12 @@ func TestHandleSearchByTask_ModelFetchError(t *testing.T) {
 	}
 
 	result, err := tool.handleSearchByTask(context.Background(), req)
-	require.NoError(t, err, "should continue despite one model fetch failure")
+	require.NoError(t, err)
 	require.NotNil(t, result)
 
 	textContent := result.Messages[0].Content.(mcp.TextContent)
 	require.Contains(t, textContent.Text, "gpt-4o")
-	require.NotContains(t, textContent.Text, "uuid-1")
+	require.NotContains(t, textContent.Text, "no-id-model")
 }
 
 func TestHandleSearchByTask_WithInvalidPriceConstraints(t *testing.T) {
@@ -802,16 +837,17 @@ func TestHandleSearchByTask_WithInvalidPriceConstraints(t *testing.T) {
 	defer ctrl.Finish()
 
 	mock := NewMockAgentPlatformService(ctrl)
-	mock.EXPECT().SearchModels(gomock.Any(), "").Return([]string{"uuid-1"}, nil, nil)
-	mock.EXPECT().GetModelByUUID(gomock.Any(), "uuid-1").Return(&godo.Model{
-		Uuid:     "uuid-1",
-		Name:     "test-model",
-		Provider: "OpenAI",
-		Type:     "chat",
-		Pricing: &godo.ModelPricing{
-			InputPricePerMillion:  5.0,
-			OutputPricePerMillion: 10.0,
-		},
+	mock.EXPECT().ListModelCatalogV2(gomock.Any(), catalogListOpt("")).Return(&godo.ModelCatalogV2List{
+		Data: []*godo.ModelCatalogEntryV2{{
+			ID:      "uuid-1",
+			Name:    "test-model",
+			Creator: "OpenAI",
+			Type:    "chat",
+			Pricing: &godo.ModelCatalogPricing{ModelPricing: godo.ModelPricing{
+				InputPricePerMillion:  5.0,
+				OutputPricePerMillion: 10.0,
+			}},
+		}},
 	}, nil, nil)
 
 	tool := setupModelToolWithMock(mock)
@@ -1015,4 +1051,12 @@ func TestFormatCapabilities(t *testing.T) {
 			require.Equal(t, tc.expected, result)
 		})
 	}
+}
+
+func TestFormatCatalogPerformance_ZeroIsMissing(t *testing.T) {
+	latency := func(p *godo.ModelCatalogPerformance) float64 { return p.E2ELatencyP50Seconds }
+
+	require.Equal(t, "—", formatCatalogPerformance(nil, latency))
+	require.Equal(t, "—", formatCatalogPerformance(&godo.ModelCatalogPerformance{}, latency))
+	require.Equal(t, "1.25", formatCatalogPerformance(&godo.ModelCatalogPerformance{E2ELatencyP50Seconds: 1.25}, latency))
 }

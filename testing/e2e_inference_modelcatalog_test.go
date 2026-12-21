@@ -3,7 +3,6 @@
 package testing
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -99,7 +98,6 @@ func TestModelCatalogGetCard(t *testing.T) {
 		Name              string                `json:"name"`
 		Description       string                `json:"description,omitempty"`
 		Provider          string                `json:"provider,omitempty"`
-		Agreement         *godo.Agreement       `json:"agreement,omitempty"`
 		ModelAvailability string                `json:"model_availability,omitempty"`
 		ContextWindow     string                `json:"context_window,omitempty"`
 		Capabilities      []string              `json:"capabilities,omitempty"`
@@ -107,7 +105,6 @@ func TestModelCatalogGetCard(t *testing.T) {
 		ParameterCount    float64               `json:"parameter_count,omitempty"`
 		Type              string                `json:"type,omitempty"`
 		Pricing           *godo.ModelPricing    `json:"pricing,omitempty"`
-		BenchmarkScore    json.RawMessage       `json:"benchmark_score,omitempty"`
 	}](t, "inference-model-catalog-get-card", map[string]interface{}{
 		"ModelUUID": testUUID,
 	})
@@ -143,14 +140,6 @@ func TestModelCatalogGetCard(t *testing.T) {
 	}
 	if model.Pricing != nil {
 		t.Logf("pricing - input: $%.2f/M, output: $%.2f/M", model.Pricing.InputPricePerMillion, model.Pricing.OutputPricePerMillion)
-	}
-	if len(model.BenchmarkScore) > 0 && string(model.BenchmarkScore) != "null" {
-		t.Logf("benchmark score: %s", string(model.BenchmarkScore))
-	}
-
-	// Verify model metadata structure
-	if model.Agreement != nil {
-		t.Logf("model agreement: %s", model.Agreement.Name)
 	}
 }
 
@@ -219,7 +208,6 @@ func TestModelCatalogWorkflow(t *testing.T) {
 			Name              string                `json:"name"`
 			Description       string                `json:"description,omitempty"`
 			Provider          string                `json:"provider,omitempty"`
-			Agreement         *godo.Agreement       `json:"agreement,omitempty"`
 			ModelAvailability string                `json:"model_availability,omitempty"`
 			ContextWindow     string                `json:"context_window,omitempty"`
 			Capabilities      []string              `json:"capabilities,omitempty"`
@@ -227,7 +215,6 @@ func TestModelCatalogWorkflow(t *testing.T) {
 			ParameterCount    float64               `json:"parameter_count,omitempty"`
 			Type              string                `json:"type,omitempty"`
 			Pricing           *godo.ModelPricing    `json:"pricing,omitempty"`
-			BenchmarkScore    json.RawMessage       `json:"benchmark_score,omitempty"`
 		}](t, "inference-model-catalog-get-card", map[string]interface{}{
 			"ModelUUID": uuid,
 		})
