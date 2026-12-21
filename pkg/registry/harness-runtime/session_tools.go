@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/digitalocean/godo"
 	"github.com/google/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -20,7 +21,8 @@ import (
 )
 
 const (
-	sessionsPath = "v2/harness-runtime/sessions"
+	sessionsPath        = "v2/harness-runtime/sessions"
+	sessionStatusPaused = "SESSION_STATUS_PAUSED"
 )
 
 // Session is the user-facing record of a managed agent + sandbox pair.
@@ -47,7 +49,7 @@ type Session struct {
 	ConfigID             string     `json:"config_id,omitempty"`
 	OpenAISessionID      string     `json:"openai_session_id,omitempty"`
 	OpenAIEnvironmentID  string     `json:"openai_environment_id,omitempty"`
-	// Update is the latest live config update (see harness-runtime-patch-session).
+	// Update is the latest live config update (see harness-runtime-update-session-manifest).
 	Update *SessionConfigUpdate `json:"update,omitempty"`
 	// ConfigDrifted is true when the running config differs from the created manifest.
 	ConfigDrifted bool `json:"config_drifted,omitempty"`
@@ -303,6 +305,20 @@ func (t *Tool) sendInput(ctx context.Context, req mcp.CallToolRequest) (*mcp.Cal
 		return mcp.NewToolResultError("At least one of Text or Inputs must be provided"), nil
 	}
 
+	// The input endpoint wakes a PAUSED session on its own; refuse instead so
+	// resuming stays an explicit harness-runtime-resume-session call.
+	statusReq, err := client.NewRequest(ctx, http.MethodGet, sessionsPath+"/"+sessionID, nil)
+	if err != nil {
+		return mcp.NewToolResultErrorFromErr("Failed to create request", err), nil
+	}
+	var current GetSessionResponse
+	if _, err := client.Do(ctx, statusReq, &current); err != nil {
+		return mcp.NewToolResultErrorFromErr("Failed to check session status", err), nil
+	}
+	if current.Session.Status == sessionStatusPaused {
+		return mcp.NewToolResultError(fmt.Sprintf("Session %s is paused. Resume it with harness-runtime-resume-session, then send the input again.", sessionID)), nil
+	}
+
 	body := map[string]any{}
 	if text != "" {
 		body["text"] = text
@@ -383,8 +399,9 @@ func (t *Tool) resumeSession(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	return mcp.NewToolResultText(fmt.Sprintf("Session %s resumed successfully.", sessionID)), nil
 }
 
-// patchSession updates session-scoped settings on an existing session.
-func (t *Tool) patchSession(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+// updateSessionSettings changes the name, keep-warm, and resume-on-topoff
+// settings of an existing session.
+func (t *Tool) updateSessionSettings(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	client, err := t.client(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
@@ -399,41 +416,53 @@ func (t *Tool) patchSession(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 		return mcp.NewToolResultError("SessionID must be a UUID"), nil
 	}
 
-	resumeOnTopoff, hasResumeOnTopoff := args["ResumeOnTopoff"].(bool)
-	name, hasName := args["Name"].(string)
-	keepWarm, hasKeepWarm := args["KeepWarm"].(bool)
-	hasSettings := hasResumeOnTopoff || hasName || hasKeepWarm
-	manifest, hasManifest := args["Manifest"]
-	if hasManifest && manifest == nil {
-		hasManifest = false
+	// Only what the caller named is sent: the API leaves an absent setting
+	// alone, so a rename must not also rewrite keep_warm.
+	body := map[string]any{}
+	if v, ok := args["ResumeOnTopoff"].(bool); ok {
+		body["resume_on_topoff"] = v
 	}
-	switch {
-	case hasSettings && hasManifest:
-		return mcp.NewToolResultError("Provide either the session settings (ResumeOnTopoff, Name, KeepWarm) or Manifest, not both"), nil
-	case !hasSettings && !hasManifest:
-		return mcp.NewToolResultError("Provide at least one of ResumeOnTopoff, Name, KeepWarm or Manifest"), nil
+	if v, ok := args["Name"].(string); ok {
+		body["name"] = v
+	}
+	if v, ok := args["KeepWarm"].(bool); ok {
+		body["keep_warm"] = v
+	}
+	if len(body) == 0 {
+		return mcp.NewToolResultError("Provide at least one of ResumeOnTopoff, Name or KeepWarm"), nil
+	}
+	return sendSessionPatch(ctx, client, sessionID, body)
+}
+
+// updateSessionManifest applies a partial manifest (tools, env, secrets,
+// egress, permissions) to a live session.
+func (t *Tool) updateSessionManifest(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	client, err := t.client(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get DigitalOcean client: %w", err)
 	}
 
-	body := map[string]any{}
-	if hasManifest {
-		manifestYAML, errMsg := manifestArgToYAML(manifest)
-		if errMsg != "" {
-			return mcp.NewToolResultError(errMsg), nil
-		}
-		body["manifest_yaml"] = manifestYAML
-	} else {
-		// Only what the caller named is sent: the API leaves an absent
-		// setting alone, so a rename must not also rewrite keep_warm.
-		if hasResumeOnTopoff {
-			body["resume_on_topoff"] = resumeOnTopoff
-		}
-		if hasName {
-			body["name"] = name
-		}
-		if hasKeepWarm {
-			body["keep_warm"] = keepWarm
-		}
+	args := req.GetArguments()
+	sessionID, _ := args["SessionID"].(string)
+	if sessionID == "" {
+		return mcp.NewToolResultError("SessionID is required"), nil
 	}
+	if _, err := uuid.Parse(sessionID); err != nil {
+		return mcp.NewToolResultError("SessionID must be a UUID"), nil
+	}
+
+	manifest := args["Manifest"]
+	if manifest == nil {
+		return mcp.NewToolResultError("Manifest is required"), nil
+	}
+	manifestYAML, errMsg := manifestArgToYAML(manifest)
+	if errMsg != "" {
+		return mcp.NewToolResultError(errMsg), nil
+	}
+	return sendSessionPatch(ctx, client, sessionID, map[string]any{"manifest_yaml": manifestYAML})
+}
+
+func sendSessionPatch(ctx context.Context, client *godo.Client, sessionID string, body map[string]any) (*mcp.CallToolResult, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("Failed to encode request body", err), nil
@@ -449,7 +478,7 @@ func (t *Tool) patchSession(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 
 	var out PatchSessionResponse
 	if _, err := client.Do(ctx, apiReq, &out); err != nil {
-		return mcp.NewToolResultErrorFromErr("Failed to patch session", err), nil
+		return mcp.NewToolResultErrorFromErr("Failed to update session", err), nil
 	}
 	return sessionPatchOut.Result(out)
 }
@@ -789,7 +818,7 @@ func (t *Tool) sessionTools() []server.ServerTool {
 				common.WithHints(common.HintsAction),
 				common.WithRisk(common.RiskMedium),
 				sendInputOut.Schema(),
-				mcp.WithDescription("Deliver a user chat message into a session. A PAUSED session is woken first; READY and DETACHED sessions take the message as-is. If this session is the bound session of a reuse trigger, sending input can interrupt a firing that is waiting for the session to pause. Returns the run_id the input was attributed to."),
+				mcp.WithDescription("Deliver a user chat message into a session. A PAUSED session is refused; resume it first with harness-runtime-resume-session. READY and DETACHED sessions take the message as-is. If this session is the bound session of a reuse trigger, sending input can interrupt a firing that is waiting for the session to pause. Returns the run_id the input was attributed to."),
 				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID")),
 				mcp.WithString("Text", mcp.Description("The user message to deliver (required if Inputs is not provided)")),
 				mcp.WithObject("Inputs", mcp.Description("Optional structured kickoff inputs for agents whose entry point takes a dict (e.g. CrewAI); flat object of string/number/boolean values")),
@@ -814,18 +843,27 @@ func (t *Tool) sessionTools() []server.ServerTool {
 			),
 		},
 		{
-			Handler: t.patchSession,
-			Tool: mcp.NewTool("harness-runtime-patch-session",
+			Handler: t.updateSessionSettings,
+			Tool: mcp.NewTool("harness-runtime-update-session-settings",
 				common.WithHints(common.HintsToggle),
 				common.WithRisk(common.RiskMedium),
 				sessionPatchOut.Schema(),
-				mcp.WithDescription("Update an existing non-terminal session (DESTROYING, DESTROYED and FAILED sessions are refused). Provide either the session settings (ResumeOnTopoff, Name, KeepWarm, in any combination; they work on any non-terminal session and are applied at once, HTTP 200) or Manifest (change the live config: tools, env, secrets, egress, permissions; see the Manifest parameter for the rules and the stricter status requirements), never both. Response has `outcome`: UNCHANGED (nothing to do) or ACCEPTED (the session is now SESSION_STATUS_UPDATING): on ACCEPTED, poll harness-runtime-get-session until status leaves SESSION_STATUS_UPDATING, then read `update` (state APPLIED, APPLIED_RESTARTED or FAILED with `reverted`/`detail`). A settings-only patch has no `outcome` and returns the updated session. This tool does not wait. Errors: 400 invalid patch (an empty, malformed or UUID-shaped Name included), 403 feature not enabled for the team (Name and KeepWarm need it too, and are refused whether or not the session exists; a Manifest with a permissions section also needs permission updates enabled), 409 session status does not allow it, a turn/approval is in progress, Name is already taken by another live session of the team, KeepWarm is true on a session with idle_timeout_seconds set, a custom MCP server change on a session whose mutability.custom_tools is false (update_unsupported), or the agent can't apply a permissions change (nothing applied; the message lists the unsupported changes), 422 requires a new session, 423 session locked."),
-
-				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID to patch")),
-				mcp.WithBoolean("ResumeOnTopoff", mcp.Description("Set whether this session opts in to automatic resumption when the team's prepayment balance is restored. Mutually exclusive with Manifest")),
-				mcp.WithString("Name", mcp.Description("Rename the session: 1-64 characters of letters, digits, '-', '.' and '_', starting and ending with a letter or digit, and never a UUID (400 otherwise; it cannot be emptied). Must be free among the team's live sessions (409 otherwise). The rename is immediate, so the old name no longer resolves in harness-runtime-list-sessions ?name= lookups; the agent config the session came from keeps its own name. Mutually exclusive with Manifest")),
-				mcp.WithBoolean("KeepWarm", mcp.Description("Set whether idle auto-pause skips this session, replacing what its manifest or agent kind set at create. False starts a full idle timeout from now, so the session pauses after that much inactivity. True stops the next auto-pause but does not resume a session that is already paused (use harness-runtime-resume-session) and does not stop a pause already under way; it is 409 on a session with idle_timeout_seconds set. Read the current value from harness-runtime-get-session (`keep_warm`). Mutually exclusive with Manifest")),
-				mcp.WithObject("Manifest", mcp.Description("Partial manifest of the sections to change (tools, env, secrets, egress, permissions), as a JSON object or a YAML string. Mutually exclusive with ResumeOnTopoff. Absent sections are untouched; any other top-level key is 400, including model. The model is set in `env`, in the key that matches the endpoint the session was created with: HARNESS_INFERENCE_MODEL for DigitalOcean Serverless Inference (a model id or router:<name>); MODEL (read before OPENAI_MODEL) for its own OpenAI-compatible endpoint (OPENAI_BASE_URL); ANTHROPIC_MODEL (read before MODEL) for its own Anthropic endpoint (ANTHROPIC_BASE_URL) or the Anthropic API (an ANTHROPIC_API_KEY secret). A session keeps its endpoint: changing the provider or base URL, or adding or removing HARNESS_INFERENCE_MODEL, is 422. On a session with its own endpoint, removing the model key selects the agent's default model, and the provider key (OPENAI_API_KEY or ANTHROPIC_API_KEY) can only be rotated (a new value or {}); removing it, adding it, or changing its url or scheme is 422. A model name must be one line of at most 256 bytes with no leading or trailing whitespace and no \" #\" or \": \" (400). `permissions` is a FULL replace of the policy (`default` and the whole rules list; a rule left out is removed), same flat fields as at create; rules are checked in order and the last match wins, so moving a rule is a change; `permissions: {}` removes the policy (agent's built-in default) unless it holds a rule the agent can't change (see below), `permissions: null` is 400. No restart, rules apply from the next tool call, except on langgraph where a do.actions/<tool> rule or `default` change restarts the agent. Only sessions created after live permissions shipped can change it (older: 409, create a new session), and any `permissions` section, even an unchanged one, needs permission updates enabled for the team (403 otherwise). What can change depends on the agent: claude-code/opencode `default` and bash/file.read/file.write/mcp/do.actions/<tool> rules, any action; openhands `default` and bash/file.read/file.write/web.fetch rules (not mcp, do.actions/<tool>), and while the session uses do.actions tools its `default` can't change (it would move the session to a new Action Gateway endpoint, which openhands can't pick up live); codex `default` and bash/do.actions/<tool> rules, allow/ask/deny (not file.read, file.write, web.fetch, mcp); hermes/langgraph only do.actions/<tool> rules and `default`, allow/deny only (no ask); crewai, cursor and other agents nothing; permissions.filesystem/network never change: omit them to keep the session's, setting them to something else is 409. Only added, removed, changed or moved rules and a changed `default` are checked. A removed rule is checked like an added one: a rule of a type the agent can't change can't be removed, so every `permissions` section must keep it, and `permissions: {}` is 409 while the policy has one (e.g. a file.read rule on codex, a bash rule on hermes); don't retry {}, resend with those rules kept. Any unsupported change: 409 ending `(update_unsupported)`, nothing applied (other sections included); the message lists the unsupported changes, so remove them and resend. After the update, `update.changes.permissions` lists the new `default` (empty when removed) and the rules added, removed and changed. `tools` is the full replacement list. Action Gateway (do.actions) entries can change. A custom MCP server (name, url) can be added, modified or removed only where the session's mutability.custom_tools is true (read it from harness-runtime-get-session); otherwise 409 (update_unsupported). Include the session's other custom MCP servers exactly as they are. A custom MCP server change restarts the agent when it alters the agent's environment (APPLIED_RESTARTED); an allowlist-only edit ends APPLIED. A server with auth that is added, moved to another url or given another secret slot must carry its credential: send the secret's value in secrets, or use a URL-bound secret whose url covers the server's URL (host, path prefix, default port); otherwise 400. `env` and `secrets` are FULL sets: a key left out is removed; a secret value is a string (set/rotate) or {} (keep the current value); read the current manifest first via harness-runtime-get-session (`manifest`, present when `config_drifted`) or harness-runtime-get-agent-config. URL-bound secrets (the egress proxy sends the value only to requests matching `url`; the agent never receives it): a string rotates the value and keeps `url` and `scheme`; {value, url, scheme} moves one (a new host or path, or scheme raw, requires value: 400 otherwise); {value, url} adds one (scheme defaults to bearer); {url} binds an existing plain secret to a URL and keeps its value; leaving one out removes it. `url` must be https:// with an exact hostname, an optional path, and no port, query or fragment. A URL-bound secret cannot become a plain secret again. `egress` replaces the allowlist and must be the object form {allow_hosts: [hostnames], allow_ips: [exact IPv4/IPv6 addresses, not CIDRs]} (other egress forms are not supported in an update); a host or IP left out is removed. The VPC cannot change: omit vpc_uuid and subnet_uuid or send their current values (a different value: 422). URL-bound secret and egress changes do not restart the agent (state APPLIED) and apply on the next outbound connection; open connections stay open. They need URL-bound secret and egress updates enabled for the team (403 otherwise). A session created with unrestricted egress and no URL-bound secrets cannot gain either one (the update ends FAILED with requires_new_session). Requires status SESSION_STATUS_READY, SESSION_STATUS_DETACHED or SESSION_STATUS_PAUSED (resumed for the update and paused again; not when paused for zero balance), with no turn running and no approval pending; PROVISIONING and UPDATING are 409. Env and plain secret changes, and on langgraph tools changes and permissions changes to `default` or do.actions/<tool> rules, restart the agent and can take about 2 minutes.")),
+				mcp.WithDescription("Update the settings of an existing non-terminal session (DESTROYING, DESTROYED and FAILED sessions are refused): ResumeOnTopoff, Name, KeepWarm, in any combination; they are applied at once (HTTP 200) and the updated session is returned. To change the live config (tools, env, secrets, egress, permissions), use harness-runtime-update-session-manifest. Errors: 400 invalid patch (an empty, malformed or UUID-shaped Name included), 403 feature not enabled for the team (Name and KeepWarm need it too, and are refused whether or not the session exists), 409 session status does not allow it, Name is already taken by another live session of the team, or KeepWarm is true on a session with idle_timeout_seconds set."),
+				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID to update")),
+				mcp.WithBoolean("ResumeOnTopoff", mcp.Description("Set whether this session opts in to automatic resumption when the team's prepayment balance is restored.")),
+				mcp.WithString("Name", mcp.Description("Rename the session: 1-64 characters of letters, digits, '-', '.' and '_', starting and ending with a letter or digit, and never a UUID (400 otherwise; it cannot be emptied). Must be free among the team's live sessions (409 otherwise). The rename is immediate, so the old name no longer resolves in harness-runtime-list-sessions ?name= lookups; the agent config the session came from keeps its own name.")),
+				mcp.WithBoolean("KeepWarm", mcp.Description("Set whether idle auto-pause skips this session, replacing what its manifest or agent kind set at create. False starts a full idle timeout from now, so the session pauses after that much inactivity. True stops the next auto-pause but does not resume a session that is already paused (use harness-runtime-resume-session) and does not stop a pause already under way; it is 409 on a session with idle_timeout_seconds set. Read the current value from harness-runtime-get-session (`keep_warm`).")),
+			),
+		},
+		{
+			Handler: t.updateSessionManifest,
+			Tool: mcp.NewTool("harness-runtime-update-session-manifest",
+				common.WithHints(common.HintsToggle.Destructive()),
+				common.WithRisk(common.RiskMedium),
+				sessionPatchOut.Schema(),
+				mcp.WithDescription("Update the live config of an existing non-terminal session (DESTROYING, DESTROYED and FAILED sessions are refused): tools, env, secrets, egress, permissions; see the Manifest parameter for the rules and the stricter status requirements. Each section you include replaces the current one, so anything left out of it is removed. Response has `outcome`: UNCHANGED (nothing to do) or ACCEPTED (the session is now SESSION_STATUS_UPDATING): on ACCEPTED, poll harness-runtime-get-session until status leaves SESSION_STATUS_UPDATING, then read `update` (state APPLIED, APPLIED_RESTARTED or FAILED with `reverted`/`detail`). This tool does not wait. Errors: 400 invalid patch, 403 feature not enabled for the team (a Manifest with a permissions section also needs permission updates enabled), 409 session status does not allow it, a turn/approval is in progress, a custom MCP server change on a session whose mutability.custom_tools is false (update_unsupported), or the agent can't apply a permissions change (nothing applied; the message lists the unsupported changes), 422 requires a new session, 423 session locked."),
+				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID to update")),
+				mcp.WithObject("Manifest", mcp.Required(), mcp.Description("Partial manifest of the sections to change (tools, env, secrets, egress, permissions), as a JSON object or a YAML string. Absent sections are untouched; any other top-level key is 400, including model. The model is set in `env`, in the key that matches the endpoint the session was created with: HARNESS_INFERENCE_MODEL for DigitalOcean Serverless Inference (a model id or router:<name>); MODEL (read before OPENAI_MODEL) for its own OpenAI-compatible endpoint (OPENAI_BASE_URL); ANTHROPIC_MODEL (read before MODEL) for its own Anthropic endpoint (ANTHROPIC_BASE_URL) or the Anthropic API (an ANTHROPIC_API_KEY secret). A session keeps its endpoint: changing the provider or base URL, or adding or removing HARNESS_INFERENCE_MODEL, is 422. On a session with its own endpoint, removing the model key selects the agent's default model, and the provider key (OPENAI_API_KEY or ANTHROPIC_API_KEY) can only be rotated (a new value or {}); removing it, adding it, or changing its url or scheme is 422. A model name must be one line of at most 256 bytes with no leading or trailing whitespace and no \" #\" or \": \" (400). `permissions` is a FULL replace of the policy (`default` and the whole rules list; a rule left out is removed), same flat fields as at create; rules are checked in order and the last match wins, so moving a rule is a change; `permissions: {}` removes the policy (agent's built-in default) unless it holds a rule the agent can't change (see below), `permissions: null` is 400. No restart, rules apply from the next tool call, except on langgraph where a do.actions/<tool> rule or `default` change restarts the agent. Only sessions created after live permissions shipped can change it (older: 409, create a new session), and any `permissions` section, even an unchanged one, needs permission updates enabled for the team (403 otherwise). What can change depends on the agent: claude-code/opencode `default` and bash/file.read/file.write/mcp/do.actions/<tool> rules, any action; openhands `default` and bash/file.read/file.write/web.fetch rules (not mcp, do.actions/<tool>), and while the session uses do.actions tools its `default` can't change (it would move the session to a new Action Gateway endpoint, which openhands can't pick up live); codex `default` and bash/do.actions/<tool> rules, allow/ask/deny (not file.read, file.write, web.fetch, mcp); hermes/langgraph only do.actions/<tool> rules and `default`, allow/deny only (no ask); crewai, cursor and other agents nothing; permissions.filesystem/network never change: omit them to keep the session's, setting them to something else is 409. Only added, removed, changed or moved rules and a changed `default` are checked. A removed rule is checked like an added one: a rule of a type the agent can't change can't be removed, so every `permissions` section must keep it, and `permissions: {}` is 409 while the policy has one (e.g. a file.read rule on codex, a bash rule on hermes); don't retry {}, resend with those rules kept. Any unsupported change: 409 ending `(update_unsupported)`, nothing applied (other sections included); the message lists the unsupported changes, so remove them and resend. After the update, `update.changes.permissions` lists the new `default` (empty when removed) and the rules added, removed and changed. `tools` is the full replacement list. Action Gateway (do.actions) entries can change. A custom MCP server (name, url) can be added, modified or removed only where the session's mutability.custom_tools is true (read it from harness-runtime-get-session); otherwise 409 (update_unsupported). Include the session's other custom MCP servers exactly as they are. A custom MCP server change restarts the agent when it alters the agent's environment (APPLIED_RESTARTED); an allowlist-only edit ends APPLIED. A server with auth that is added, moved to another url or given another secret slot must carry its credential: send the secret's value in secrets, or use a URL-bound secret whose url covers the server's URL (host, path prefix, default port); otherwise 400. `env` and `secrets` are FULL sets: a key left out is removed; a secret value is a string (set/rotate) or {} (keep the current value); read the current manifest first via harness-runtime-get-session (`manifest`, present when `config_drifted`) or harness-runtime-get-agent-config. URL-bound secrets (the egress proxy sends the value only to requests matching `url`; the agent never receives it): a string rotates the value and keeps `url` and `scheme`; {value, url, scheme} moves one (a new host or path, or scheme raw, requires value: 400 otherwise); {value, url} adds one (scheme defaults to bearer); {url} binds an existing plain secret to a URL and keeps its value; leaving one out removes it. `url` must be https:// with an exact hostname, an optional path, and no port, query or fragment. A URL-bound secret cannot become a plain secret again. `egress` replaces the allowlist and must be the object form {allow_hosts: [hostnames], allow_ips: [exact IPv4/IPv6 addresses, not CIDRs]} (other egress forms are not supported in an update); a host or IP left out is removed. The VPC cannot change: omit vpc_uuid and subnet_uuid or send their current values (a different value: 422). URL-bound secret and egress changes do not restart the agent (state APPLIED) and apply on the next outbound connection; open connections stay open. They need URL-bound secret and egress updates enabled for the team (403 otherwise). A session created with unrestricted egress and no URL-bound secrets cannot gain either one (the update ends FAILED with requires_new_session). Requires status SESSION_STATUS_READY, SESSION_STATUS_DETACHED or SESSION_STATUS_PAUSED (resumed for the update and paused again; not when paused for zero balance), with no turn running and no approval pending; PROVISIONING and UPDATING are 409. Env and plain secret changes, and on langgraph tools changes and permissions changes to `default` or do.actions/<tool> rules, restart the agent and can take about 2 minutes.")),
 			),
 		},
 		{
@@ -856,7 +894,7 @@ func (t *Tool) sessionTools() []server.ServerTool {
 		{
 			Handler: t.execInSandbox,
 			Tool: mcp.NewTool("harness-runtime-exec-in-sandbox",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				execInSandboxOut.Schema(),
 				mcp.WithDescription("Run a one-shot command inside the session's sandbox. Argv is run directly with no shell interpretation. Buffers stdout/stderr (capped at 1 MiB each) and returns them with the guest exit code. A non-zero exit code is still a success response — check exit_code in the result. Use argv=[\"bash\",\"-lc\",\"...\"] for pipelines. Each call is a fresh process; env/directory changes do not persist. timeout_seconds is clamped server-side to at most 240."),
@@ -870,17 +908,17 @@ func (t *Tool) sessionTools() []server.ServerTool {
 		{
 			Handler: t.getIngressURL,
 			Tool: mcp.NewTool("harness-runtime-get-ingress-url",
-				common.WithHints(common.HintsRead),
+				common.WithHints(common.HintsToggle.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				ingressURLOut.Schema(),
-				mcp.WithDescription("Get (or provision on first call) the public HTTPS URL of the session's sandbox ingress port (8000, the OpenHands Agent Server). Idempotent while the session runs: the same URL is returned on every call. The URL is revoked on pause/lock/rollback — re-fetch after those operations. Poll until state is INGRESS_URL_STATE_READY. Only READY and DETACHED sessions are served; PAUSED returns 409. Only OpenHands sessions support ingress. Requests to the URL require the caller's DO token as a Bearer header."),
+				mcp.WithDescription("Get (or provision on first call) the public HTTPS URL of the session's sandbox ingress port (8000, the OpenHands Agent Server). Provisioning exposes the sandbox's agent server on the public internet. Idempotent while the session runs: the same URL is returned on every call. The URL is revoked on pause/lock/rollback — re-fetch after those operations. Poll until state is INGRESS_URL_STATE_READY. Only READY and DETACHED sessions are served; PAUSED returns 409. Only OpenHands sessions support ingress. Requests to the URL require the caller's DO token as a Bearer header."),
 				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID")),
 			),
 		},
 		{
 			Handler: t.cancelTurn,
 			Tool: mcp.NewTool("harness-runtime-cancel-turn",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				cancelTurnOut.Schema(),
 				mcp.WithDescription("Stop the turn the agent is running right now and leave the session alive and idle, ready for the next prompt (the Ctrl-C / Esc equivalent). The turn terminates on the data-plane stream as run.failed with code RUN_FAILURE_CODE_CANCELLED. Outcome: 'acked' (cancel forwarded), 'no_turn' (nothing running, not an error), 'unsupported' (agent cannot be interrupted). Not a pause or rollback — the microVM keeps running. If this session is the bound session of a reuse trigger, cancelling the turn does not pause the session, so a firing waiting on that pause keeps waiting. Never billing-gated."),

@@ -625,7 +625,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 		{
 			Handler: l.removeDroplets,
 			Tool: mcp.NewTool("lb-remove-droplets",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Remove Droplets from a Load Balancer"),
 				mcp.WithString("LoadBalancerID", mcp.Required(), mcp.Description("ID of the load balancer")),
@@ -667,7 +667,7 @@ func (l *LoadBalancersTool) Tools() []server.ServerTool {
 		{
 			Handler: l.removeForwardingRules,
 			Tool: mcp.NewTool("lb-remove-fwd-rules",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Remove Forwarding Rules from a Load Balancer"),
 				mcp.WithString("LoadBalancerID", mcp.Required(), mcp.Description("ID of the load balancer")),

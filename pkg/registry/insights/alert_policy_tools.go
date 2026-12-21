@@ -297,7 +297,7 @@ func (c *AlertPolicyTool) Tools() []server.ServerTool {
 		{
 			Handler: c.createAlertPolicy,
 			Tool: mcp.NewTool("alert-policy-create",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				alertPolicyOut.Schema(),
 				mcp.WithDescription(descAlertPolicyCreateV1),
@@ -361,7 +361,7 @@ Database metrics:
 		{
 			Handler: c.updateAlertPolicy,
 			Tool: mcp.NewTool("alert-policy-update",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				alertPolicyOut.Schema(),
 				mcp.WithDescription(descAlertPolicyUpdateV1),

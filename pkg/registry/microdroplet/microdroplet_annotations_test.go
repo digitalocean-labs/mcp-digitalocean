@@ -17,15 +17,15 @@ var expectedAnnotations = map[string]struct {
 	risk                                         common.Risk
 	parallelizable, streamingSafe                bool
 }{
-	"microvm-create":            {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
+	"microvm-create":            {false, false, false, true, common.OpCreate, common.RiskHigh, false, false},
 	"microvm-list":              {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"microvm-get":               {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"microvm-delete":            {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 	"microvm-pause":             {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"microvm-resume":            {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"microvm-exec":              {false, false, false, false, common.OpUpdate, common.RiskHigh, false, false},
+	"microvm-exec":              {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
 	"microvm-file-write":        {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
-	"microvm-file-read":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"microvm-file-read":         {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"microvm-checkpoint-create": {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"microvm-checkpoint-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"microvm-checkpoint-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},

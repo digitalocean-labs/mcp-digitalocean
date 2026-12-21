@@ -215,7 +215,7 @@ func (i *ImageTool) Tools() []server.ServerTool {
 			Handler: i.createImage,
 			Tool: mcp.NewTool(
 				"image-create",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				imageOut.Schema(),
 				mcp.WithDescription("Create a custom image from a URL (e.g. QCOW2, ISO)."),

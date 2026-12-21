@@ -313,7 +313,7 @@ func (t *ActionTool) Tools() []server.ServerTool {
 		{
 			Handler: t.createOrUpdateAction,
 			Tool: mcp.NewTool("functions-create-or-update-action",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				actionOut.Schema(),
 				mcp.WithDescription("Create or update an action in a DigitalOcean Functions namespace. If the action already exists it will be overwritten."),

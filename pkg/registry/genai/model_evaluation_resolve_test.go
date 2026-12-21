@@ -59,13 +59,6 @@ func TestCatalogModelNames(t *testing.T) {
 	require.Equal(t, "DeepSeek R1 Distill Llama 70B", display)
 }
 
-func TestIsModelEvalUserMessageYes(t *testing.T) {
-	require.True(t, isModelEvalUserMessageYes("yes"))
-	require.True(t, isModelEvalUserMessageYes(" YES "))
-	require.False(t, isModelEvalUserMessageYes(""))
-	require.False(t, isModelEvalUserMessageYes("no"))
-}
-
 func TestBuildModelEvalConsentPreview(t *testing.T) {
 	resolved := &modelEvalRunModels{
 		Candidate: modelEvalResolvedModel{
@@ -84,7 +77,7 @@ func TestBuildModelEvalConsentPreview(t *testing.T) {
 	require.Equal(t, modelEvalConsentStatus, preview.Status)
 	require.True(t, preview.StopAndAskUser)
 	require.Contains(t, preview.PromptForUser, "reply **yes**")
-	require.Contains(t, preview.InstructionForAgent, "user_message")
+	require.Contains(t, preview.InstructionForAgent, "confirm_run")
 	require.Equal(t, "candidate-slug", preview.CandidateModel.APIName)
 	require.NotNil(t, preview.JudgeModel)
 }
@@ -102,23 +95,24 @@ func TestValidateModelEvalResolvedUUIDs(t *testing.T) {
 	}, true))
 }
 
-func TestCheckModelEvalUserMessage(t *testing.T) {
+func TestCheckModelEvalConfirmRun(t *testing.T) {
 	resolved := &modelEvalRunModels{
 		Candidate: modelEvalResolvedModel{UUID: "c", APIName: "c-slug", DisplayName: "C"},
 	}
 	cfg := &modelEvalRunConfig{RunName: "run"}
 
-	result, ok := checkModelEvalUserMessage(map[string]any{"user_message": "yes"}, resolved, cfg)
+	result, ok := checkModelEvalConfirmRun(map[string]any{"confirm_run": true}, resolved, cfg)
 	require.True(t, ok)
 	require.Nil(t, result)
 
-	result, ok = checkModelEvalUserMessage(map[string]any{}, resolved, cfg)
+	result, ok = checkModelEvalConfirmRun(map[string]any{}, resolved, cfg)
 	require.False(t, ok)
 	require.NotNil(t, result)
 	require.False(t, result.IsError)
-	require.True(t, buildModelEvalConsentPreview(resolved, cfg).RequireUserMessageFromChat)
+	require.True(t, buildModelEvalConsentPreview(resolved, cfg).RequireUserConfirmation)
 
-	result, ok = checkModelEvalUserMessage(map[string]any{"user_message": "no"}, resolved, cfg)
+	result, ok = checkModelEvalConfirmRun(map[string]any{"confirm_run": false}, resolved, cfg)
 	require.False(t, ok)
-	require.True(t, result.IsError)
+	require.NotNil(t, result)
+	require.False(t, result.IsError)
 }

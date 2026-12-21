@@ -168,7 +168,7 @@ func (c *CertificateTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsCreate),
 				common.WithRisk(common.RiskMedium),
 				certificateOut.Schema(),
-				mcp.WithDescription("Create a new custom certificate"),
+				mcp.WithDescription("Create a new custom certificate. The private key is stored by DigitalOcean and never returned."),
 				mcp.WithString("Name", mcp.Required(), mcp.Description("Name of the certificate")),
 				mcp.WithString("PrivateKey", mcp.Required(), mcp.Description("Private key for the certificate")),
 				mcp.WithString("LeafCertificate", mcp.Required(), mcp.Description("Leaf certificate")),

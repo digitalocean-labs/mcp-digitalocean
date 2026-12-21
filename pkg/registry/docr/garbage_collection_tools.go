@@ -178,7 +178,7 @@ func (g *GarbageCollectionTool) Tools() []server.ServerTool {
 		{
 			Handler: g.updateGarbageCollection,
 			Tool: mcp.NewTool("docr-garbage-collection-update",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskLow),
 				gcOut.Schema(),
 				mcp.WithDescription("Update a garbage collection for a container registry (e.g., to cancel it)"),

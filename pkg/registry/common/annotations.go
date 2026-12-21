@@ -99,8 +99,29 @@ func WithRisk(r Risk) mcp.ToolOption {
 	}
 }
 
+// OpenWorld returns a copy of h with openWorldHint set. Use it on tools whose
+// effects reach systems DigitalOcean does not control: fetching from a
+// caller-supplied URL or third-party registry, connecting to an external
+// database, probing a public endpoint, publishing public DNS, delivering
+// notifications to email/Slack/webhooks, or running arbitrary commands with
+// network access.
+func (h hints) OpenWorld() hints {
+	h.openWorld = true
+	return h
+}
+
+// Destructive returns a copy of h with destructiveHint set, keeping the
+// profile's idempotency and operation. Use it on tools whose effect matches a
+// profile except that it discards data, access, or in-flight work (cancel a
+// run, remove droplets from a firewall, overwrite a config).
+func (h hints) Destructive() hints {
+	h.destructive = true
+	return h
+}
+
 // Hint profiles. Every tool in this package falls into one of seven
-// categories. openWorld is false on every profile.
+// categories. openWorld is false on every profile; apply OpenWorld() at the
+// registration site when the tool reaches outside DigitalOcean.
 //
 // Delete is destructive AND idempotent: repeating a delete on an
 // already-removed resource returns not-found with no additional side

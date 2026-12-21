@@ -39,7 +39,7 @@ var expectedAnnotations = map[string]struct {
 
 	// droplet_actions_tools.go
 	"reboot-droplet":                  {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
-	"reset-droplet-password":          {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
+	"reset-droplet-password":          {false, true, false, false, common.OpUpdate, common.RiskMedium, false, false},
 	"rebuild-droplet-by-slug":         {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
 	"power-cycle-droplets-tag":        {false, false, false, false, common.OpUpdate, common.RiskHigh, false, false},
 	"power-on-droplets-tag":           {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
@@ -55,7 +55,7 @@ var expectedAnnotations = map[string]struct {
 	"power-off-droplet":               {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"shutdown-droplet":                {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"restore-droplet":                 {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
-	"resize-droplet":                  {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"resize-droplet":                  {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"rebuild-droplet":                 {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
 	"rename-droplet":                  {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"change-kernel-droplet":           {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
@@ -72,7 +72,7 @@ var expectedAnnotations = map[string]struct {
 	// images_tools.go
 	"image-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"image-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"image-create": {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
+	"image-create": {false, false, false, true, common.OpCreate, common.RiskMedium, false, false},
 	"image-update": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"image-delete": {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 

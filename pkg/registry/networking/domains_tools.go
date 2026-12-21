@@ -288,7 +288,7 @@ func (d *DomainsTool) Tools() []server.ServerTool {
 		{
 			Handler: d.createRecord,
 			Tool: mcp.NewTool("domain-record-create",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				domainRecordOut.Schema(),
 				mcp.WithDescription("Create a new domain record"),
@@ -311,7 +311,7 @@ func (d *DomainsTool) Tools() []server.ServerTool {
 		{
 			Handler: d.editRecord,
 			Tool: mcp.NewTool("domain-record-edit",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				domainRecordOut.Schema(),
 				mcp.WithDescription("Edit a domain record"),

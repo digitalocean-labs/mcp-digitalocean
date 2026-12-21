@@ -572,7 +572,7 @@ func (t *Tool) workspaceTools() []server.ServerTool {
 		{
 			Handler: t.cancelWorkspaceTransfer,
 			Tool: mcp.NewTool("harness-runtime-cancel-workspace-transfer",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				wsTransferCancelOut.Schema(),
 				mcp.WithDescription("Abort an active workspace transfer. Idempotent: cancelling an already-terminal transfer returns success with aborted=false. Returns the transfer_id, aborted flag, and final status."),

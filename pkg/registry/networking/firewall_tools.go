@@ -478,7 +478,7 @@ func (f *FirewallTool) Tools() []server.ServerTool {
 		{
 			Handler: f.removeDroplets,
 			Tool: mcp.NewTool("firewall-remove-droplets",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Removes one or more droplets from a firewall"),
 				mcp.WithString("ID", mcp.Required(), mcp.Description("ID of the firewall to remove droplets from")),
@@ -491,7 +491,7 @@ func (f *FirewallTool) Tools() []server.ServerTool {
 		{
 			Handler: f.removeTags,
 			Tool: mcp.NewTool("firewall-remove-tags",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Removes one or more tags from a firewall"),
 				mcp.WithString("ID", mcp.Required(), mcp.Description("ID of the firewall to update tags")),
@@ -559,7 +559,7 @@ func (f *FirewallTool) Tools() []server.ServerTool {
 		{
 			Handler: f.removeRules,
 			Tool: mcp.NewTool("firewall-remove-rules",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Remove one or more rules from a firewall"),
 				mcp.WithString("ID", mcp.Required(), mcp.Description("ID of the firewall to remove rules from")),

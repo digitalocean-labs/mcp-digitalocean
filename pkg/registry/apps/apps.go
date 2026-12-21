@@ -378,9 +378,9 @@ func (a *AppPlatformTool) Tools() []server.ServerTool {
 			Handler: a.createAppFromAppSpec,
 			Tool: newRawSchemaTool(
 				"apps-create-app-from-spec",
-				"Creates an application from a given app spec. Within the app spec, a source has to be provided. The source can be a Git repository, a Dockerfile, or a container image.",
+				"Creates an application from a given app spec. Within the app spec, a source has to be provided. The source can be a Git repository, a Dockerfile, or a container image. The source is fetched from its external provider (e.g. GitHub or Docker Hub), and the app may run on billable resources.",
 				appCreateSchemaJSON,
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				appOut.Schema(),
 			),
@@ -389,9 +389,9 @@ func (a *AppPlatformTool) Tools() []server.ServerTool {
 			Handler: a.updateApp,
 			Tool: newRawSchemaTool(
 				"apps-update",
-				"Updates an existing application on DigitalOcean App Platform. The app ID and the AppSpec must be provided in the request.",
+				"Updates an existing application on DigitalOcean App Platform. The app ID must be provided in the request. The AppSpec, if provided, replaces the current spec in full; if omitted, the app is force-rebuilt and redeployed.",
 				appUpdateSchemaJSON,
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				appUpdateOut.Schema(),
 			),

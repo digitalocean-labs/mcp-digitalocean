@@ -78,7 +78,7 @@ func (s *SubscriptionTool) Tools() []server.ServerTool {
 				common.WithHints(common.HintsToggle),
 				common.WithRisk(common.RiskMedium),
 				subscriptionOut.Schema(),
-				mcp.WithDescription("Update the container registry subscription tier"),
+				mcp.WithDescription("Update the container registry subscription tier. This changes the monthly charge and storage limits."),
 				mcp.WithString("TierSlug", mcp.Required(), mcp.Description("Subscription tier slug to update to (e.g., 'starter', 'basic', 'professional')")),
 			),
 		},

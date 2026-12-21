@@ -101,9 +101,9 @@ func (s *FirewallTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateFirewallRules,
 			Tool: mcp.NewTool("db-cluster-update-firewall-rules",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
-				mcp.WithDescription("Update firewall rules for a cluster using a structured list of rules."),
+				mcp.WithDescription("Update firewall rules for a cluster using a structured list of rules. The list replaces all existing rules; any rule not included is removed."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),
 				mcp.WithArray("rules",
 					mcp.Items(map[string]any{

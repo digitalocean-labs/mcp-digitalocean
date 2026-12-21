@@ -47,7 +47,7 @@ var expectedAnnotations = map[string]struct {
 	"docr-garbage-collection-start":  {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
 	"docr-garbage-collection-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"docr-garbage-collection-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"docr-garbage-collection-update": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
+	"docr-garbage-collection-update": {false, true, true, false, common.OpUpdate, common.RiskLow, false, false},
 
 	// subscription_tools.go
 	"docr-subscription-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},

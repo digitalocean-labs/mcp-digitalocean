@@ -30,7 +30,7 @@ var expectedAnnotations = map[string]struct {
 	// custom_models_tools.go
 	"genai-models-unified-search":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"genai-custom-models-list":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"genai-custom-models-import":          {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
+	"genai-custom-models-import":          {false, false, false, true, common.OpCreate, common.RiskMedium, false, false},
 	"genai-custom-models-update-metadata": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
 	"genai-custom-models-get":             {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"genai-custom-models-delete":          {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},

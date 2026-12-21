@@ -139,8 +139,8 @@ func (t *Tool) sandboxTools() []server.ServerTool {
 				common.WithHints(common.HintsRead),
 				common.WithRisk(common.RiskLow),
 				validatePolicyOut.Schema(),
-				mcp.WithDescription("Stateless preflight: check a manifest's tool-permission policy against the agent's capabilities without creating a session. Returns per-rule verdicts (exact, degraded, unsupported, unverified). ok=false means CreateSession would reject this policy. Accepts the same manifest as create-agent-config."),
-				mcp.WithObject("Manifest", mcp.Required(), mcp.Description("The agent manifest as a JSON object (same shape as create-agent-config's Manifest — must include a permissions block to validate). Will be serialized to YAML.")),
+				mcp.WithDescription("Stateless, read-only preflight: check a manifest's tool-permission policy against the agent's capabilities without creating a session; nothing is stored or changed. Returns per-rule verdicts (exact, degraded, unsupported, unverified). ok=false means harness-runtime-create-session would reject this policy. Accepts the same manifest as harness-runtime-create-agent-config."),
+				mcp.WithObject("Manifest", mcp.Required(), mcp.Description("The agent manifest as a JSON object (same shape as create-agent-config's Manifest — must include a permissions block to validate). Omit secrets; they are not needed for validation. Will be serialized to YAML.")),
 			),
 		},
 	}

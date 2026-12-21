@@ -91,7 +91,7 @@ func (s *RedisTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateRedisConfig,
 			Tool: mcp.NewTool("db-cluster-update-redis-config",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Update the Redis config for a cluster by its id. Accepts a structured config object."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),

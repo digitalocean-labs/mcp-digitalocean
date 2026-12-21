@@ -182,7 +182,7 @@ func (c *CDNTool) Tools() []server.ServerTool {
 		{
 			Handler: c.flushCDNCache,
 			Tool: mcp.NewTool("spaces-cdn-flush-cache",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Flush the cache of a CDN"),
 				mcp.WithString("ID", mcp.Required(), mcp.Description("ID of the CDN")),

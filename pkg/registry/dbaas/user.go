@@ -276,7 +276,7 @@ func (s *UserTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateUser,
 			Tool: mcp.NewTool("db-cluster-update-user",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				userOut.Schema(),
 				mcp.WithDescription("Update a database user's settings"),
