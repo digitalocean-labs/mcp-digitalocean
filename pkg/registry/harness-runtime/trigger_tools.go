@@ -731,10 +731,10 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.createTrigger,
 			Tool: mcp.NewTool("harness-runtime-create-trigger",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				createTriggerOut.Schema(),
-				mcp.WithDescription("Create a new trigger that automates agent session launches. A trigger fires on a schedule (cron) or via webhook. For webhook triggers, returns the webhook URL and signing secret. SessionMode controls whether each execution gets a fresh session (requires SessionTemplate with an agentspec YAML manifest including permissions.default set to allow or deny) or reuses an existing paused session (requires BoundSessionID). A reuse trigger resumes that session on each firing and pauses it afterward. Several triggers may bind one session; prompting, resuming, or cancelling that session can interrupt a firing that is waiting for it to pause."),
+				mcp.WithDescription("Create a new trigger that automates agent session launches. A trigger fires on a schedule (cron) or via webhook. Each firing runs the agent automatically and is billable; webhook triggers accept requests from external systems, and output can be sent to email or Slack. For webhook triggers, returns the webhook URL and signing secret. SessionMode controls whether each execution gets a fresh session (requires SessionTemplate with an agentspec YAML manifest including permissions.default set to allow or deny) or reuses an existing paused session (requires BoundSessionID). A reuse trigger resumes that session on each firing and pauses it afterward. Several triggers may bind one session; prompting, resuming, or cancelling that session can interrupt a firing that is waiting for it to pause."),
 				mcp.WithString("Name", mcp.Required(), mcp.Description("Trigger name (must be unique among the team's triggers)")),
 				mcp.WithString("Kind", mcp.Required(), mcp.Description("Trigger kind: 'webhook' or 'cron'")),
 				mcp.WithString("SessionMode", mcp.Required(), mcp.Description("Session lifecycle: 'fresh' (new session per execution, requires SessionTemplate) or 'reuse' (reuses existing session, requires BoundSessionID)")),
@@ -762,10 +762,10 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.updateTrigger,
 			Tool: mcp.NewTool("harness-runtime-update-trigger",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				triggerOut.Schema(),
-				mcp.WithDescription("Update a trigger's mutable fields. At least one field must be provided. Returns the updated trigger."),
+				mcp.WithDescription("Update a trigger's mutable fields. At least one field must be provided. Changes apply to all future automatic firings, including where output is sent (email or Slack). Returns the updated trigger."),
 				mcp.WithString("TriggerID", mcp.Required(), mcp.Description("The trigger UUID to update")),
 				mcp.WithString("Name", mcp.Description("New trigger name")),
 				mcp.WithString("SessionMode", mcp.Description("New session mode: 'fresh' or 'reuse'")),
@@ -801,7 +801,7 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.resumeTrigger,
 			Tool: mcp.NewTool("harness-runtime-resume-trigger",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				triggerOut.Schema(),
 				mcp.WithDescription("Resume a paused trigger. The trigger will begin firing again according to its schedule or accepting webhooks. Returns the updated trigger with its new status."),
@@ -811,7 +811,7 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.rotateTriggerSecret,
 			Tool: mcp.NewTool("harness-runtime-rotate-trigger-secret",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				rotateTriggerSecretOut.Schema(),
 				mcp.WithDescription("Rotate the webhook signing secret for a webhook trigger. The old secret is immediately invalidated. Returns the new secret — this is the only time it is visible; store it securely."),
@@ -844,7 +844,7 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.cancelExecution,
 			Tool: mcp.NewTool("harness-runtime-cancel-execution",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				cancelExecutionOut.Schema(),
 				mcp.WithDescription("Cancel a running trigger execution. A fresh-mode session is destroyed. A reuse-mode session is paused and the turn it was running is stopped. Returns the updated execution."),

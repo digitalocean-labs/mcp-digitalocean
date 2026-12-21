@@ -36,23 +36,23 @@ var expectedAnnotations = map[string]struct {
 	"db-cluster-resize":                 {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"db-cluster-list-backups":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-list-options":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-upgrade-major-version":  {false, false, false, false, common.OpUpdate, common.RiskHigh, false, false},
-	"db-cluster-start-online-migration": {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
-	"db-cluster-stop-online-migration":  {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-upgrade-major-version":  {false, true, false, false, common.OpUpdate, common.RiskHigh, false, false},
+	"db-cluster-start-online-migration": {false, true, false, true, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-stop-online-migration":  {false, true, false, false, common.OpUpdate, common.RiskMedium, false, false},
 	"db-cluster-get-migration":          {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 
 	// firewall.go
 	"db-cluster-get-firewall-rules":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-update-firewall-rules": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-firewall-rules": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// kafka.go
 	"db-cluster-list-topics":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-create-topic":        {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"db-cluster-get-topic":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-delete-topic":        {false, true, true, false, common.OpDelete, common.RiskMedium, false, false},
-	"db-cluster-update-topic":        {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-topic":        {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"db-cluster-get-kafka-config":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-update-kafka-config": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-kafka-config": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// mongo.go
 	"db-cluster-get-mongodb-config":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -60,13 +60,13 @@ var expectedAnnotations = map[string]struct {
 
 	// mysql.go
 	"db-cluster-get-mysql-config":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-update-mysql-config": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-mysql-config": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"db-cluster-get-sql-mode":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-set-sql-mode":        {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// opensearch.go
-	"db-cluster-get-opensearch-config": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-update-os-config":      {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-get-opensearch-config":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
+	"db-cluster-update-opensearch-config": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// postgres.go
 	"db-cluster-get-postgresql-config": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -74,13 +74,13 @@ var expectedAnnotations = map[string]struct {
 
 	// redis.go
 	"db-cluster-get-redis-config":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"db-cluster-update-redis-config": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-redis-config": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// user.go
 	"db-cluster-get-user":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-list-users":  {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"db-cluster-create-user": {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
-	"db-cluster-update-user": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"db-cluster-update-user": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"db-cluster-delete-user": {false, true, true, false, common.OpDelete, common.RiskMedium, false, false},
 }
 

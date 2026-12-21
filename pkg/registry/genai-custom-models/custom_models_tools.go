@@ -15,7 +15,7 @@ import (
 const (
 	importConsentRequiredMsg = "accept_terms_and_conditions must be true. Before importing, present the import terms to the user and obtain explicit consent (yes) in this conversation. Consent is required for every import, including re-imports of the same model."
 
-	genaiCustomModelsImportToolDescription = "Import a custom model from an external source (e.g. HuggingFace). Starts an async import job.\n\n" +
+	genaiCustomModelsImportToolDescription = "Import a custom model from an external source (e.g. HuggingFace). Starts an async import job. Imported model storage is billed.\n\n" +
 		"CONSENT REQUIRED (every import): Do not call this tool until the user has explicitly agreed to the import terms in the current conversation. " +
 		"Consent is checked before any import related API calls " +
 		"Present the terms (storage cost, license, source) and ask for yes/no. This applies to every import request, even if the same model was imported before. " +
@@ -405,7 +405,7 @@ func (cmt *CustomModelsTool) Tools() []server.ServerTool {
 			Handler: cmt.importModel,
 			Tool: mcp.NewTool(
 				"genai-custom-models-import",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				importOut.Schema(),
 				mcp.WithDescription(genaiCustomModelsImportToolDescription),

@@ -22,23 +22,21 @@ const (
 	modelEvalConsentStatus        = "consent_required"
 	modelEvalModelSelectionStatus = "model_selection_required"
 
-	modelEvalUserMessageRequiredMsg = "user_message is required to start the run: pass the end user's verbatim chat reply (e.g. yes) from after they saw prompt_for_user. " +
-		"First call: omit user_message — tool returns a preview. Post prompt_for_user to the end user and wait for their reply in chat. " +
-		"Second call: pass user_message set to that exact user reply (not assistant text). Never pass user_message on the first call."
-
-	modelEvalUserMessageNotYesMsg = "user_message is not yes — it must be the end user's verbatim chat reply (e.g. yes). Wait for the user to reply after prompt_for_user before retrying."
+	modelEvalConfirmRunRequiredMsg = "confirm_run: true is required to start the run. " +
+		"First call: omit confirm_run — the tool returns a preview. Show prompt_for_user to the end user and wait for them to agree in chat. " +
+		"Second call: repeat the same arguments with confirm_run: true. Never set confirm_run on the first call."
 
 	modelEvalUUIDNameMismatchMsg = "candidate uuid and candidate_model_name refer to different models; provide the exact uuid and exact name for the same model, or pass only one identifier."
 
 	modelEvalJudgeUUIDNameMismatchMsg = "judge_model_uuid and judge_model_name refer to different models; provide the exact uuid and exact name for the same model, or pass only one identifier."
 
-	genaiModelEvalUserMessageDescription = "The end user's verbatim chat message after they reviewed prompt_for_user (typically yes). " +
-		"Copy from the user's message only — never use assistant-generated text. Omit on the first call."
+	genaiModelEvalConfirmRunDescription = "Set to true only after the end user has reviewed prompt_for_user and explicitly agreed in conversation to start this run. " +
+		"Omit (or false) on the first call to get the preview; nothing is created until a call with confirm_run: true."
 
 	genaiModelEvalCreateRunToolDescription = "Create a model evaluation run. Provide either eval_preset_uuid, or dataset_uuid + judge_model_name + metric_uuids for inline configuration.\n\n" +
 		"MODEL NAMES: candidate_model_name accepts display or API names; omitted *_model_uuid are resolved from the catalog for the consent preview.\n\n" +
-		"CONFIRMATION (chat): (1) call without user_message to get prompt_for_user, show it to the user, wait for their reply; " +
-		"(2) call again with user_message set to that reply and same arguments. Created only on step 2."
+		"CONFIRMATION (chat): (1) call without confirm_run to get prompt_for_user, show it to the user, and wait for them to agree; " +
+		"(2) call again with the same arguments and confirm_run: true. Created only on step 2."
 
 	genaiModelEvalWorkflowToolDescription = "Run a complete model evaluation workflow: upload dataset, create evaluation run, and poll for results. " +
 		"Provide exactly one of dataset_file_path, dataset_file_content, or dataset_file_url.\n\n" +
@@ -86,21 +84,21 @@ type ModelEvalModelsResolveOutput struct {
 
 // ModelEvalConsentPreviewOutput is returned before the user types yes in chat.
 type ModelEvalConsentPreviewOutput struct {
-	Status                     string                   `json:"status"`
-	Message                    string                   `json:"message"`
-	PromptForUser              string                   `json:"prompt_for_user"`
-	RunName                    string                   `json:"run_name"`
-	DatasetUUID                string                   `json:"dataset_uuid,omitempty"`
-	DatasetFilePath            string                   `json:"dataset_file_path,omitempty"`
-	EvalPresetUUID             string                   `json:"eval_preset_uuid,omitempty"`
-	MetricUUIDs                []string                 `json:"metric_uuids,omitempty"`
-	StarMetric                 *StarMetric              `json:"star_metric,omitempty"`
-	CandidateModel             ModelEvalMatchCandidate  `json:"candidate_model"`
-	JudgeModel                 *ModelEvalMatchCandidate `json:"judge_model,omitempty"`
-	StopAndAskUser             bool                     `json:"stop_and_ask_user"`
-	DoNotRetryUntilUserOK      bool                     `json:"do_not_retry_until_user_confirms"`
-	RequireUserMessageFromChat bool                     `json:"require_user_message_from_chat"`
-	InstructionForAgent        string                   `json:"instruction_for_agent"`
+	Status                  string                   `json:"status"`
+	Message                 string                   `json:"message"`
+	PromptForUser           string                   `json:"prompt_for_user"`
+	RunName                 string                   `json:"run_name"`
+	DatasetUUID             string                   `json:"dataset_uuid,omitempty"`
+	DatasetFilePath         string                   `json:"dataset_file_path,omitempty"`
+	EvalPresetUUID          string                   `json:"eval_preset_uuid,omitempty"`
+	MetricUUIDs             []string                 `json:"metric_uuids,omitempty"`
+	StarMetric              *StarMetric              `json:"star_metric,omitempty"`
+	CandidateModel          ModelEvalMatchCandidate  `json:"candidate_model"`
+	JudgeModel              *ModelEvalMatchCandidate `json:"judge_model,omitempty"`
+	StopAndAskUser          bool                     `json:"stop_and_ask_user"`
+	DoNotRetryUntilUserOK   bool                     `json:"do_not_retry_until_user_confirms"`
+	RequireUserConfirmation bool                     `json:"require_user_confirmation"`
+	InstructionForAgent     string                   `json:"instruction_for_agent"`
 }
 
 // modelEvalRunConfig holds run parameters shown in the consent prompt.
@@ -607,19 +605,11 @@ func evalModelToMatchCandidate(m *EvalCatalogModel) ModelEvalMatchCandidate {
 	}
 }
 
-func isModelEvalUserMessageYes(userMessage string) bool {
-	return strings.EqualFold(strings.TrimSpace(userMessage), "yes")
-}
-
-// checkModelEvalUserMessage returns a tool result when the end user's confirmation is missing or invalid.
-// ok is true only when user_message is the user's yes reply (case-insensitive).
-func checkModelEvalUserMessage(args map[string]any, resolved *modelEvalRunModels, cfg *modelEvalRunConfig) (*mcp.CallToolResult, bool) {
-	userMessage := strings.TrimSpace(stringArg(args, "user_message"))
-	if isModelEvalUserMessageYes(userMessage) {
+// checkModelEvalConfirmRun returns the consent preview when confirm_run is not true.
+// ok is true only when the caller passed confirm_run: true.
+func checkModelEvalConfirmRun(args map[string]any, resolved *modelEvalRunModels, cfg *modelEvalRunConfig) (*mcp.CallToolResult, bool) {
+	if confirmed, _ := args["confirm_run"].(bool); confirmed {
 		return nil, true
-	}
-	if userMessage != "" {
-		return mcp.NewToolResultError(modelEvalUserMessageNotYesMsg), false
 	}
 	result, err := modelEvalUserActionResult(buildModelEvalConsentPreview(resolved, cfg))
 	if err != nil {
@@ -713,21 +703,21 @@ func buildModelEvalPromptForUser(resolved *modelEvalRunModels, cfg *modelEvalRun
 
 func buildModelEvalConsentPreview(resolved *modelEvalRunModels, cfg *modelEvalRunConfig) *ModelEvalConsentPreviewOutput {
 	out := &ModelEvalConsentPreviewOutput{
-		Status:                     modelEvalConsentStatus,
-		Message:                    modelEvalUserMessageRequiredMsg,
-		PromptForUser:              buildModelEvalPromptForUser(resolved, cfg),
-		RunName:                    cfg.RunName,
-		DatasetUUID:                cfg.DatasetUUID,
-		DatasetFilePath:            cfg.DatasetFilePath,
-		EvalPresetUUID:             cfg.EvalPresetUUID,
-		MetricUUIDs:                append([]string(nil), cfg.MetricUUIDs...),
-		StarMetric:                 cfg.StarMetric,
-		CandidateModel:             evalModelToMatchCandidateFromResolved(resolved.Candidate),
-		StopAndAskUser:             true,
-		DoNotRetryUntilUserOK:      true,
-		RequireUserMessageFromChat: true,
-		InstructionForAgent: "Post prompt_for_user to the end user and wait for their chat reply. " +
-			"On the next call, pass user_message set to that verbatim reply (typically yes). Do not pass user_message until the user has replied.",
+		Status:                  modelEvalConsentStatus,
+		Message:                 modelEvalConfirmRunRequiredMsg,
+		PromptForUser:           buildModelEvalPromptForUser(resolved, cfg),
+		RunName:                 cfg.RunName,
+		DatasetUUID:             cfg.DatasetUUID,
+		DatasetFilePath:         cfg.DatasetFilePath,
+		EvalPresetUUID:          cfg.EvalPresetUUID,
+		MetricUUIDs:             append([]string(nil), cfg.MetricUUIDs...),
+		StarMetric:              cfg.StarMetric,
+		CandidateModel:          evalModelToMatchCandidateFromResolved(resolved.Candidate),
+		StopAndAskUser:          true,
+		DoNotRetryUntilUserOK:   true,
+		RequireUserConfirmation: true,
+		InstructionForAgent: "Show prompt_for_user to the end user and wait for them to agree in chat. " +
+			"Then call again with the same arguments and confirm_run: true. Do not set confirm_run until the user has agreed.",
 	}
 	if resolved.Judge != nil {
 		judge := evalModelToMatchCandidateFromResolved(*resolved.Judge)

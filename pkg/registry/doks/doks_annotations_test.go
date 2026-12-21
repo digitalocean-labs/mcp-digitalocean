@@ -40,10 +40,10 @@ var expectedAnnotations = map[string]struct {
 	"doks-create-nodepool":      {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"doks-get-nodepool":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"doks-list-nodepools":       {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"doks-update-nodepool":      {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"doks-update-nodepool":      {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"doks-delete-nodepool":      {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 	"doks-delete-node":          {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
-	"doks-recycle-nodes":        {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
+	"doks-recycle-nodes":        {false, true, false, false, common.OpUpdate, common.RiskMedium, false, false},
 	"doks-list-options":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 }
 

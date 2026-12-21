@@ -355,7 +355,7 @@ func (met *ModelEvaluationTool) createRun(ctx context.Context, req mcp.CallToolR
 		return selectionResult, err
 	}
 
-	if consentResult, ok := checkModelEvalUserMessage(args, resolved, runCfg); !ok {
+	if consentResult, ok := checkModelEvalConfirmRun(args, resolved, runCfg); !ok {
 		return consentResult, nil
 	}
 
@@ -882,7 +882,7 @@ func (met *ModelEvaluationTool) runWorkflow(ctx context.Context, req mcp.CallToo
 		workflowCfg.StarMetric = defaultStarMetric(metricUUIDs)
 	}
 
-	if consentResult, ok := checkModelEvalUserMessage(args, resolved, workflowCfg); !ok {
+	if consentResult, ok := checkModelEvalConfirmRun(args, resolved, workflowCfg); !ok {
 		return consentResult, nil
 	}
 
@@ -1037,7 +1037,7 @@ func (met *ModelEvaluationTool) Tools() []server.ServerTool {
 			Handler: met.createDataset,
 			Tool: mcp.NewTool(
 				"genai-model-eval-create-dataset",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				modelEvalDatasetOut.Schema(),
 				mcp.WithDescription("Upload and register a model evaluation dataset (presign → Spaces upload → database record). Accepts .csv (with 'input' column) or .jsonl (one JSON object per line with 'input' field); 'ground_truth' is optional. Provide exactly one of file_path (local MCP), file_content (inline text), or file_url (server-fetched). Returns evaluation_dataset_uuid for use with genai-model-eval-create-run."),
@@ -1072,7 +1072,7 @@ func (met *ModelEvaluationTool) Tools() []server.ServerTool {
 				mcp.WithString("source", mcp.Description("Source identifier for this run (e.g., 'mcp')")),
 				mcp.WithString("preset_name", mcp.Description("Name for a new preset; use with preset_save_sections to persist selected sections")),
 				mcp.WithString("candidate_model_source", mcp.Description("Source of the candidate model: CANDIDATE_MODEL_SOURCE_SERVERLESS, CANDIDATE_MODEL_SOURCE_DEDICATED, CANDIDATE_MODEL_SOURCE_ROUTER, or CANDIDATE_MODEL_SOURCE_AGENT")),
-				mcp.WithString("user_message", mcp.Description(genaiModelEvalUserMessageDescription)),
+				mcp.WithBoolean("confirm_run", mcp.Description(genaiModelEvalConfirmRunDescription)),
 			),
 		},
 		{
@@ -1143,7 +1143,7 @@ func (met *ModelEvaluationTool) Tools() []server.ServerTool {
 			Handler: met.cancelRun,
 			Tool: mcp.NewTool(
 				"genai-model-eval-cancel-run",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				modelEvalRunCancelledOut.Schema(),
 				mcp.WithDescription("Cancel an in-progress model evaluation run by UUID. The run transitions to MODEL_EVALUATION_RUN_CANCELLING and then MODEL_EVALUATION_RUN_CANCELLED. Any partial results may be lost.\n\n"+
@@ -1229,7 +1229,7 @@ func (met *ModelEvaluationTool) Tools() []server.ServerTool {
 			Handler: met.runWorkflow,
 			Tool: mcp.NewTool(
 				"genai-model-eval-run-workflow",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				modelEvalWorkflowOut.Schema(),
 				mcp.WithDescription(genaiModelEvalWorkflowToolDescription),
@@ -1248,7 +1248,7 @@ func (met *ModelEvaluationTool) Tools() []server.ServerTool {
 				mcp.WithString("dataset_paradigm", mcp.Description("Optional row/content shape for the uploaded dataset. Defaults to EVALUATION_DATASET_PARADIGM_SINGLE_TURN.")),
 				mcp.WithNumber("timeout_seconds", mcp.Description("Timeout for polling evaluation results in seconds (default: 300)")),
 				mcp.WithNumber("poll_interval_seconds", mcp.Description("Interval between status polls in seconds (default: 5)")),
-				mcp.WithString("user_message", mcp.Description(genaiModelEvalUserMessageDescription)),
+				mcp.WithBoolean("confirm_run", mcp.Description(genaiModelEvalConfirmRunDescription)),
 			),
 		},
 	}

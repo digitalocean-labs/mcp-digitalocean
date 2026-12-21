@@ -268,7 +268,7 @@ Absolutely! Based on your provided updated `MysqlTool` code, here's the ✅ upda
   - **Arguments:**
     - `id` (required, string): The cluster UUID
 
-- **`db-cluster-update-os-config`**
+- **`db-cluster-update-opensearch-config`**
 
   - Update the OpenSearch config for a cluster using a structured object.
   - **Arguments:**

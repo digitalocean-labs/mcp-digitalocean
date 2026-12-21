@@ -133,7 +133,7 @@ func (s *MysqlTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateMySQLConfig,
 			Tool: mcp.NewTool("db-cluster-update-mysql-config",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Update the MySQL config for a cluster by its id. Accepts a structured 'config' object."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),

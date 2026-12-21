@@ -118,16 +118,16 @@ func channelConfigArgs() []mcp.ToolOption {
 
 func (t *NotificationChannelTool) Tools() []server.ServerTool {
 	createOpts := append([]mcp.ToolOption{
-		common.WithHints(common.HintsCreate),
+		common.WithHints(common.HintsCreate.OpenWorld()),
 		common.WithRisk(common.RiskLow),
 		notificationChannelOut.Schema(),
-		mcp.WithDescription("PREFERRED — Create an Insights v2 notification channel. Set exactly one of EmailTo, SlackChannel, or WebhookURL."),
+		mcp.WithDescription("PREFERRED — Create an Insights v2 notification channel. Set exactly one of EmailTo, SlackChannel, or WebhookURL. WebhookURL is an external HTTPS endpoint that receives alert payloads; webhook and Slack secrets are write-only."),
 	}, channelConfigArgs()...)
 	updateOpts := append([]mcp.ToolOption{
-		common.WithHints(common.HintsToggle),
+		common.WithHints(common.HintsToggle.OpenWorld()),
 		common.WithRisk(common.RiskLow),
 		notificationChannelOut.Schema(),
-		mcp.WithDescription("PREFERRED — Update an Insights v2 notification channel. Leave SlackWebhookURL empty to keep the current secret."),
+		mcp.WithDescription("PREFERRED — Update an Insights v2 notification channel. Future alerts are sent to the new destination. Leave SlackWebhookURL empty to keep the current secret."),
 		mcp.WithString("ID", mcp.Required(), mcp.Description("Notification channel ID")),
 	}, channelConfigArgs()...)
 

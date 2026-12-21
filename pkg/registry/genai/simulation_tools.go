@@ -785,7 +785,7 @@ func (st *SimulationTool) Tools() []server.ServerTool {
 			Handler: st.updateScenarioSet,
 			Tool: mcp.NewTool(
 				"genai-simulation-update-scenario-set",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskLow),
 				scenarioSetOut.Schema(),
 				mcp.WithDescription("Update a scenario set name and/or replace its scenarios. At least one of name or scenarios must be provided."),
@@ -912,7 +912,7 @@ func (st *SimulationTool) Tools() []server.ServerTool {
 			Handler: st.cancelRun,
 			Tool: mcp.NewTool(
 				"genai-simulation-cancel-run",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				simulationRunOut.Schema(),
 				mcp.WithDescription("Cancel an in-progress simulation run. Any partial results may be lost.\n\n"+

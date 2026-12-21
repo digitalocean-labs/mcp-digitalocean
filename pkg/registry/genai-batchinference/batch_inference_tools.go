@@ -263,7 +263,7 @@ func (b *BatchInferenceTool) Tools() []server.ServerTool {
 			Handler: b.cancelJob,
 			Tool: mcp.NewTool(
 				"genai-batch-inference-cancel",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				batchOut.Schema(),
 				mcp.WithDescription("Request cancellation of a batch inference job. The job may not be cancelled immediately; poll with get to check status."),

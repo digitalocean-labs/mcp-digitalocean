@@ -28,10 +28,10 @@ var expectedAnnotations = map[string]struct {
 	parallelizable, streamingSafe                bool
 }{
 	// dedicated_inference_tools.go
-	"dedicated-inference-create": {false, false, false, false, common.OpCreate, common.RiskHigh, false, false},
+	"dedicated-inference-create": {false, false, false, true, common.OpCreate, common.RiskHigh, false, false},
 	"dedicated-inference-get":    {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"dedicated-inference-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"dedicated-inference-update": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"dedicated-inference-update": {false, true, true, true, common.OpUpdate, common.RiskMedium, false, false},
 	"dedicated-inference-delete": {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 }
 

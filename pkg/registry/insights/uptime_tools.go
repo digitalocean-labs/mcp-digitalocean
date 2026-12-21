@@ -229,7 +229,7 @@ func (c *UptimeTool) Tools() []server.ServerTool {
 		{
 			Handler: c.createUptimeCheck,
 			Tool: mcp.NewTool("uptimecheck-create",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				uptimeCheckOut.Schema(),
 				mcp.WithDescription("Create a new UptimeCheck"),
@@ -244,7 +244,7 @@ func (c *UptimeTool) Tools() []server.ServerTool {
 		{
 			Handler: c.updateUptimeCheck,
 			Tool: mcp.NewTool("uptimecheck-update",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				uptimeCheckOut.Schema(),
 				mcp.WithDescription("Update a UptimeCheck"),

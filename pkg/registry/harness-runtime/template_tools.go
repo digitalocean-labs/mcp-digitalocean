@@ -396,7 +396,7 @@ func (t *Tool) templateTools() []server.ServerTool {
 		{
 			Handler: t.createTemplate,
 			Tool: mcp.NewTool("harness-runtime-create-template",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				templateCreateOut.Schema(),
 				mcp.WithDescription("Register a new custom sandbox template. The platform pulls the OCI image referenced by SourceOCIRef on top of the BaseTemplate and builds the template asynchronously. Poll harness-runtime-get-template until status is TEMPLATE_STATUS_READY. The template can then be referenced in agent config manifests. Returns the created template including its assigned UUID."),
@@ -408,7 +408,7 @@ func (t *Tool) templateTools() []server.ServerTool {
 		{
 			Handler: t.updateTemplate,
 			Tool: mcp.NewTool("harness-runtime-update-template",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				templateCreateOut.Schema(),
 				mcp.WithDescription("Update a custom sandbox template's OCI image ref and/or base template key. Triggers a new build; poll until TEMPLATE_STATUS_READY. Returns the updated template."),

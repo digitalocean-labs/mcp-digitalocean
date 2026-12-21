@@ -64,10 +64,10 @@ var expectedAnnotations = map[string]struct {
 	"lb-get":              {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"lb-list":             {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"lb-add-droplets":     {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"lb-remove-droplets":  {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"lb-remove-droplets":  {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"lb-update":           {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"lb-add-fwd-rules":    {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"lb-remove-fwd-rules": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"lb-remove-fwd-rules": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// firewall_tools.go
 	"firewall-get":             {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -76,10 +76,10 @@ var expectedAnnotations = map[string]struct {
 	"firewall-delete":          {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 	"firewall-add-droplets":    {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"firewall-add-tags":        {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"firewall-remove-droplets": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"firewall-remove-tags":     {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"firewall-remove-droplets": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"firewall-remove-tags":     {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"firewall-add-rules":       {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
-	"firewall-remove-rules":    {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"firewall-remove-rules":    {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// domains_tools.go
 	"domain-get":           {true, false, true, false, common.OpRead, common.RiskLow, false, false},
@@ -88,9 +88,9 @@ var expectedAnnotations = map[string]struct {
 	"domain-record-list":   {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"domain-create":        {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"domain-delete":        {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
-	"domain-record-create": {false, false, false, false, common.OpCreate, common.RiskLow, false, false},
+	"domain-record-create": {false, false, false, true, common.OpCreate, common.RiskLow, false, false},
 	"domain-record-delete": {false, true, true, false, common.OpDelete, common.RiskMedium, false, false},
-	"domain-record-edit":   {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"domain-record-edit":   {false, true, true, true, common.OpUpdate, common.RiskMedium, false, false},
 
 	// certificate_tools.go
 	"certificate-get":                 {true, false, true, false, common.OpRead, common.RiskLow, false, false},

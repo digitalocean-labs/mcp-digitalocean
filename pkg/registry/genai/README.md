@@ -434,7 +434,7 @@ Upload and register a model evaluation dataset (presign → Spaces upload → da
 #### `genai-model-eval-create-run`
 Create a model evaluation run.
 
-**User confirmation (chat, two steps):** (1) Call without `user_message` — returns a preview with `prompt_for_user`. Post that to the end user and wait for their chat reply. (2) Call again with `user_message` set to their verbatim reply (typically **yes**) and the same arguments. The run is not created until step 2.
+**User confirmation (chat, two steps):** (1) Call without `confirm_run` — returns a preview with `prompt_for_user`. Show that to the end user and wait for them to agree in chat. (2) Call again with the same arguments and `confirm_run: true`. The run is not created until step 2.
 
 **Arguments:**
 - `name` (string, required): Name for the evaluation run
@@ -447,7 +447,7 @@ Create a model evaluation run.
 - `metric_uuids` (array of strings, optional): Metric UUIDs to evaluate
 - `star_metric` (object, optional): Primary success metric
 - `candidate_inference_config` (object, optional): Inference params (temperature, stop_token, system_prompt, reasoning_effort)
-- `user_message` (string, optional): End user's verbatim chat reply after preview (second call; typically `yes`)
+- `confirm_run` (boolean, optional): Set to `true` on the second call, only after the end user has agreed to the preview
 
 **Returns:** JSON object with the evaluation run UUID
 
@@ -609,7 +609,7 @@ Run a complete model evaluation workflow: upload dataset, create run, and poll f
 - `candidate_inference_config` (object, optional): Inference params
 - `timeout_seconds` (number, optional): Polling timeout (default: 300)
 - `poll_interval_seconds` (number, optional): Poll interval (default: 5)
-- `user_message` (string, optional): End user's verbatim chat reply after preview (second call; typically `yes`)
+- `confirm_run` (boolean, optional): Set to `true` on the second call, only after the end user has agreed to the preview
 
 **Returns:** JSON object with complete workflow results
 
@@ -671,7 +671,7 @@ What is the capital of France?,Paris
 4. Create run (second call — after user types yes):
    genai-model-eval-create-run
      (same arguments as step 3)
-     user_message: "yes"
+     confirm_run: true
 
 5. Poll for results:
    genai-model-eval-get-run
@@ -688,13 +688,13 @@ genai-model-eval-run-workflow
   candidate_model_name: "Llama 3.3 70B"
   judge_model_name: "GPT-4o"
 
-# Second call — same args plus user_message (verbatim reply from end user)
+# Second call — after the user agrees: same args plus confirm_run
 genai-model-eval-run-workflow
   dataset_file_path: "/path/to/queries.csv"
   name: "eval_llama_v1"
   candidate_model_name: "Llama 3.3 70B"
   judge_model_name: "GPT-4o"
-  user_message: "yes"
+  confirm_run: true
   timeout_seconds: 300
   poll_interval_seconds: 5
 ```

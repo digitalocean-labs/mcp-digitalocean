@@ -440,9 +440,9 @@ func (s *ClusterTool) Tools() []server.ServerTool {
 		{
 			Handler: s.upgradeMajorVersion,
 			Tool: mcp.NewTool("db-cluster-upgrade-major-version",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskHigh),
-				mcp.WithDescription("Upgrade the major version of a database cluster by its id. Requires the target version."),
+				mcp.WithDescription("Upgrade the major version of a database cluster by its id. Requires the target version. This cannot be undone: the cluster cannot be downgraded afterward."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),
 				mcp.WithString("version", mcp.Required(), mcp.Description("The target major version to upgrade to (e.g., 15 for PostgreSQL)")),
 			),
@@ -450,10 +450,10 @@ func (s *ClusterTool) Tools() []server.ServerTool {
 		{
 			Handler: s.startOnlineMigration,
 			Tool: mcp.NewTool("db-cluster-start-online-migration",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				migrationOut.Schema(),
-				mcp.WithDescription("Start an online migration for a database cluster by its id."),
+				mcp.WithDescription("Start an online migration for a database cluster by its id. Data is copied from an external source database using the supplied credentials and kept in sync until the migration is stopped."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),
 				mcp.WithObject("source",
 					mcp.Required(),
@@ -488,7 +488,7 @@ func (s *ClusterTool) Tools() []server.ServerTool {
 		{
 			Handler: s.stopOnlineMigration,
 			Tool: mcp.NewTool("db-cluster-stop-online-migration",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Stop an online migration for a database cluster by its id and migration_id."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("The cluster UUID")),

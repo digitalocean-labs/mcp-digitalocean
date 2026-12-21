@@ -892,7 +892,7 @@ func (et *EvaluationTool) Tools() []server.ServerTool {
 			Handler: et.createEvaluationDataset,
 			Tool: mcp.NewTool(
 				"genai-create-evaluation-dataset",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				evaluationDatasetCreatedOut.Schema(),
 				mcp.WithDescription("Create an evaluation dataset by uploading a CSV file. The file must contain a 'query' column with JSON objects. Provide exactly one of file_path (local MCP), file_content (inline CSV text), or file_url (server-fetched)."),
@@ -965,7 +965,7 @@ func (et *EvaluationTool) Tools() []server.ServerTool {
 			Handler: et.runEvaluationWorkflow,
 			Tool: mcp.NewTool(
 				"genai-run-evaluation-workflow",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				evaluationWorkflowOut.Schema(),
 				mcp.WithDescription("Run a complete evaluation workflow: validate dataset, create/update test case, run evaluation, and poll for results. Provide exactly one dataset source (dataset_file_path, dataset_file_content, or dataset_file_url) and at least one of agent_uuids or agent_deployment_names."),

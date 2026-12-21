@@ -348,7 +348,7 @@ func (s *KafkaTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateTopic,
 			Tool: mcp.NewTool("db-cluster-update-topic",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Update a Kafka topic's partition count, replication factor, or config."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("Kafka cluster UUID")),
@@ -397,7 +397,7 @@ func (s *KafkaTool) Tools() []server.ServerTool {
 		{
 			Handler: s.updateKafkaConfig,
 			Tool: mcp.NewTool("db-cluster-update-kafka-config",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				mcp.WithDescription("Update the Kafka cluster configuration."),
 				mcp.WithString("id", mcp.Required(), mcp.Description("Kafka cluster UUID")),

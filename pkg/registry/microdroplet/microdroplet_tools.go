@@ -600,7 +600,7 @@ func (t *MicroDropletTool) Tools() []server.ServerTool {
 		{
 			Handler: t.create,
 			Tool: mcp.NewTool("microvm-create",
-				common.WithHints(common.HintsCreate),
+				common.WithHints(common.HintsCreate.OpenWorld()),
 				common.WithRisk(common.RiskHigh),
 				microVMOut.Schema(),
 				mcp.WithDescription("Create a MicroVM. source must have exactly one of oci_ref or checkpoint_id. region and size are required for oci_ref; both are inherited from the checkpoint when omitted."),
@@ -689,7 +689,7 @@ func (t *MicroDropletTool) Tools() []server.ServerTool {
 		{
 			Handler: t.exec,
 			Tool: mcp.NewTool("microvm-exec",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskHigh),
 				execOut.Schema(),
 				mcp.WithDescription("Run a one-shot non-interactive command in a MicroVM. Requires the exec_pty feature gate. Returns stdout, stderr, and exit_code; non-zero exit is still a successful tool call. Commands over about 50 seconds may time out. Interactive console sessions are not available as an MCP tool."),
@@ -718,7 +718,7 @@ func (t *MicroDropletTool) Tools() []server.ServerTool {
 		{
 			Handler: t.fileRead,
 			Tool: mcp.NewTool("microvm-file-read",
-				common.WithHints(common.HintsRead),
+				common.WithHints(common.HintsToggle),
 				common.WithRisk(common.RiskLow),
 				fileReadOut.Schema(),
 				mcp.WithDescription("Read a single regular file from a MicroVM's workload container (GET /v2/microvms/{id}/files). Requires the file_transfer feature gate. A paused MicroVM is auto-resumed. Content is verified against the server's SHA-256. Returns at most 4 MiB inline; larger files error and should be fetched with `doctl compute microvm download`. Non-UTF-8 content is returned as base64 with encoding set accordingly."),

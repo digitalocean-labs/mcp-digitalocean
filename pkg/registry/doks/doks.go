@@ -850,7 +850,7 @@ func (d *DoksTool) Tools() []server.ServerTool {
 		{
 			Handler: d.updateDOKSNodePool,
 			Tool: mcp.NewTool("doks-update-nodepool",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				nodePoolOut.Schema(),
 				mcp.WithDescription("Update a node pool in a DigitalOcean Kubernetes cluster"),
@@ -892,9 +892,9 @@ func (d *DoksTool) Tools() []server.ServerTool {
 		{
 			Handler: d.recycleDOKSNodes,
 			Tool: mcp.NewTool("doks-recycle-nodes",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
-				mcp.WithDescription("Recycle specific nodes in a node pool in a DigitalOcean Kubernetes cluster"),
+				mcp.WithDescription("Recycle specific nodes in a node pool in a DigitalOcean Kubernetes cluster. Each node is drained, deleted and replaced; data stored only on the node is lost."),
 				mcp.WithString("ClusterID", mcp.Required(), mcp.Description("The ID of the Kubernetes cluster")),
 				mcp.WithString("NodePoolID", mcp.Required(), mcp.Description("The ID of the node pool")),
 				mcp.WithArray("NodeIDs", mcp.Required(), mcp.Description("List of node IDs to recycle"), mcp.Items(map[string]any{"type": "string"})),

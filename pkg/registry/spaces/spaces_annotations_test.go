@@ -39,7 +39,7 @@ var expectedAnnotations = map[string]struct {
 	"spaces-cdn-list":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"spaces-cdn-create":      {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"spaces-cdn-delete":      {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
-	"spaces-cdn-flush-cache": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"spaces-cdn-flush-cache": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 }
 
 func TestToolAnnotations(t *testing.T) {

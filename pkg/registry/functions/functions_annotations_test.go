@@ -46,14 +46,14 @@ var expectedAnnotations = map[string]struct {
 	// action_tools.go
 	"functions-list-actions":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"functions-get-action":              {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"functions-create-or-update-action": {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"functions-create-or-update-action": {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"functions-delete-action":           {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 	"functions-invoke-action":           {false, false, false, false, common.OpUpdate, common.RiskMedium, false, false},
 
 	// package_tools.go
 	"functions-list-packages":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"functions-get-package":              {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"functions-create-or-update-package": {false, false, true, false, common.OpUpdate, common.RiskLow, false, false},
+	"functions-create-or-update-package": {false, false, true, true, common.OpUpdate, common.RiskLow, false, false},
 	"functions-delete-package":           {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 
 	// activation_tools.go

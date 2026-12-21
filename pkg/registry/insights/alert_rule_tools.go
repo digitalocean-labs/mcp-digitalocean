@@ -138,13 +138,13 @@ func alertRuleSpecArgs() []mcp.ToolOption {
 
 func (t *AlertRuleTool) Tools() []server.ServerTool {
 	createOpts := append([]mcp.ToolOption{
-		common.WithHints(common.HintsCreate),
+		common.WithHints(common.HintsCreate.OpenWorld()),
 		common.WithRisk(common.RiskLow),
 		alertRuleOut.Schema(),
 		mcp.WithDescription("PREFERRED — Create an Insights v2 alert rule (POST /v2/insights/alert-rules). Do not use alert-policy-create."),
 	}, alertRuleSpecArgs()...)
 	updateOpts := append([]mcp.ToolOption{
-		common.WithHints(common.HintsToggle),
+		common.WithHints(common.HintsToggle.OpenWorld()),
 		common.WithRisk(common.RiskLow),
 		alertRuleOut.Schema(),
 		mcp.WithDescription("PREFERRED — Update an Insights v2 alert rule (PUT /v2/insights/alert-rules/{id}). Do not use alert-policy-update."),

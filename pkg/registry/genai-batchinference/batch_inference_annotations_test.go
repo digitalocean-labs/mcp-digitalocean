@@ -33,7 +33,7 @@ var expectedAnnotations = map[string]struct {
 	"genai-batch-inference-create":      {false, false, false, false, common.OpCreate, common.RiskMedium, false, false},
 	"genai-batch-inference-get":         {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"genai-batch-inference-get-results": {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"genai-batch-inference-cancel":      {false, false, true, false, common.OpUpdate, common.RiskMedium, false, false},
+	"genai-batch-inference-cancel":      {false, true, true, false, common.OpUpdate, common.RiskMedium, false, false},
 	"genai-batch-inference-list":        {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 }
 

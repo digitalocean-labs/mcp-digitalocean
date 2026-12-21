@@ -581,7 +581,7 @@ func (da *DropletActionsTool) Tools() []server.ServerTool {
 		{
 			Handler: da.passwordResetDroplet,
 			Tool: mcp.NewTool("reset-droplet-password",
-				common.WithHints(common.HintsAction),
+				common.WithHints(common.HintsAction.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				actionOut.Schema(),
 				mcp.WithDescription("Reset password for a droplet"),
@@ -744,7 +744,7 @@ func (da *DropletActionsTool) Tools() []server.ServerTool {
 		{
 			Handler: da.resizeDroplet,
 			Tool: mcp.NewTool("resize-droplet",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				common.WithRisk(common.RiskMedium),
 				actionOut.Schema(),
 				mcp.WithDescription("Resize a droplet. Setting ResizeDisk to true permanently increases disk size and prevents later downgrading to a smaller disk."),

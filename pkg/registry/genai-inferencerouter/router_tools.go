@@ -360,7 +360,7 @@ func (t *RouterTool) Tools() []server.ServerTool {
 			Handler: t.update,
 			Tool: mcp.NewTool(
 				"genai-inference-router-update",
-				common.WithHints(common.HintsToggle),
+				common.WithHints(common.HintsToggle.Destructive()),
 				// Reconfiguring a router that is actively serving traffic can
 				// incur cost / affect live routing, so risk is medium.
 				common.WithRisk(common.RiskMedium),
