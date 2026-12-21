@@ -296,10 +296,14 @@ func TestSendInput(t *testing.T) {
 	var gotBody map[string]any
 
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_READY") + `}`))
+			return
+		}
 		gotPath = r.URL.Path
 		gotMethod = r.Method
 		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"run_id":"run-abc123"}`))
 	})
 
@@ -319,8 +323,12 @@ func TestSendInputWithInputsMap(t *testing.T) {
 	var gotBody map[string]any
 
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_DETACHED") + `}`))
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
 		_, _ = w.Write([]byte(`{"run_id":"run-xyz"}`))
 	})
 
@@ -355,9 +363,46 @@ func TestSendInputValidation(t *testing.T) {
 	}
 }
 
+func TestSendInputRefusesPausedSession(t *testing.T) {
+	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodGet, r.Method, "input must not be posted to a paused session")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_PAUSED") + `}`))
+	})
+
+	res, err := tool.sendInput(context.Background(), request(map[string]any{
+		"SessionID": testSessionID,
+		"Text":      "hello",
+	}))
+	require.NoError(t, err)
+	require.True(t, res.IsError)
+	require.Contains(t, callText(t, res), "harness-runtime-resume-session")
+}
+
+func TestSendInputStatusCheckError(t *testing.T) {
+	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodGet, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"id":"not_found","message":"session not found"}`))
+	})
+
+	res, err := tool.sendInput(context.Background(), request(map[string]any{
+		"SessionID": testSessionID,
+		"Text":      "hello",
+	}))
+	require.NoError(t, err)
+	require.True(t, res.IsError)
+	require.Contains(t, callText(t, res), "Failed to check session status")
+}
+
 func TestSendInputAPIError(t *testing.T) {
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_READY") + `}`))
+			return
+		}
 		w.WriteHeader(http.StatusConflict)
 		_, _ = w.Write([]byte(`{"id":"conflict","message":"session not in a state that accepts input"}`))
 	})
@@ -469,9 +514,9 @@ func TestResumeSessionAPIError(t *testing.T) {
 	require.Contains(t, callText(t, res), "Failed to resume session")
 }
 
-// ---- PatchSession ----
+// ---- UpdateSessionSettings / UpdateSessionManifest ----
 
-func TestPatchSession(t *testing.T) {
+func TestUpdateSessionSettingsResumeOnTopoff(t *testing.T) {
 	var gotPath, gotMethod string
 	var gotBody map[string]any
 
@@ -485,7 +530,7 @@ func TestPatchSession(t *testing.T) {
 		_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_PAUSED") + `}`))
 	})
 
-	res, err := tool.patchSession(context.Background(), request(map[string]any{
+	res, err := tool.updateSessionSettings(context.Background(), request(map[string]any{
 		"SessionID":      testSessionID,
 		"ResumeOnTopoff": true,
 	}))
@@ -499,7 +544,7 @@ func TestPatchSession(t *testing.T) {
 	require.Contains(t, text, testSessionID)
 }
 
-func TestPatchSessionManifest(t *testing.T) {
+func TestUpdateSessionManifest(t *testing.T) {
 	for name, manifest := range map[string]any{
 		"yaml string": "tools:\n  - do.actions:\n      tools: [toolbelt:read-only@1]\n",
 		"object": map[string]any{
@@ -516,7 +561,7 @@ func TestPatchSessionManifest(t *testing.T) {
 				_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_UPDATING") + `,"outcome":"ACCEPTED","warnings":["w1"]}`))
 			})
 
-			res, err := tool.patchSession(context.Background(), request(map[string]any{
+			res, err := tool.updateSessionManifest(context.Background(), request(map[string]any{
 				"SessionID": testSessionID,
 				"Manifest":  manifest,
 			}))
@@ -534,7 +579,7 @@ func TestPatchSessionManifest(t *testing.T) {
 	}
 }
 
-func TestPatchSessionManifestPermissions(t *testing.T) {
+func TestUpdateSessionManifestPermissions(t *testing.T) {
 	for name, manifest := range map[string]any{
 		"yaml string": "permissions:\n  default: ask\n  rules:\n    - tool: bash\n      match: {command: npm test}\n      action: allow\n    - tool: web.fetch\n      action: deny\n",
 		"object": map[string]any{
@@ -556,7 +601,7 @@ func TestPatchSessionManifestPermissions(t *testing.T) {
 				_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "my-agent", "SESSION_STATUS_UPDATING") + `,"outcome":"ACCEPTED"}`))
 			})
 
-			res, err := tool.patchSession(context.Background(), request(map[string]any{
+			res, err := tool.updateSessionManifest(context.Background(), request(map[string]any{
 				"SessionID": testSessionID,
 				"Manifest":  manifest,
 			}))
@@ -581,13 +626,13 @@ func TestPatchSessionManifestPermissions(t *testing.T) {
 	}
 }
 
-func TestPatchSessionPermissionsRefused(t *testing.T) {
+func TestUpdateSessionManifestPermissionsRefused(t *testing.T) {
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		_, _ = w.Write([]byte(`{"id":"conflict","message":"permissions can't change live on hermes for: bash rule \"rm -rf *\" (only do.actions allow/deny rules and an allow or deny default action can change on this agent). Remove these changes and send the update again (update_unsupported)"}`))
 	})
-	res, err := tool.patchSession(context.Background(), request(map[string]any{
+	res, err := tool.updateSessionManifest(context.Background(), request(map[string]any{
 		"SessionID": testSessionID,
 		"Manifest":  "permissions:\n  rules:\n    - tool: bash\n      match: {command: rm -rf *}\n      action: deny\n",
 	}))
@@ -599,7 +644,7 @@ func TestPatchSessionPermissionsRefused(t *testing.T) {
 	require.Contains(t, text, "(update_unsupported)")
 }
 
-func TestPatchSessionManifestResponseFields(t *testing.T) {
+func TestUpdateSessionManifestResponseFields(t *testing.T) {
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"session":{"session_id":"` + testSessionID + `","status":"SESSION_STATUS_READY",
@@ -607,7 +652,7 @@ func TestPatchSessionManifestResponseFields(t *testing.T) {
 			"update":{"update_id":"u1","state":"FAILED","reverted":true,"detail":"boom",
 				"changes":{"egress":{"mode":"allowlist","added":["example.atlassian.net"],"removed":["203.0.113.10"]}}}},"outcome":"UNCHANGED"}`))
 	})
-	res, err := tool.patchSession(context.Background(), request(map[string]any{
+	res, err := tool.updateSessionManifest(context.Background(), request(map[string]any{
 		"SessionID": testSessionID,
 		"Manifest":  "env: {}\n",
 	}))
@@ -635,7 +680,7 @@ func TestPatchSessionManifestResponseFields(t *testing.T) {
 	}, got.Session.Update.Changes.Egress)
 }
 
-func TestPatchSessionSettings(t *testing.T) {
+func TestUpdateSessionSettings(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args map[string]any
 		want map[string]any
@@ -663,7 +708,7 @@ func TestPatchSessionSettings(t *testing.T) {
 				_, _ = w.Write([]byte(`{"session":` + sessionJSON(testSessionID, "renamed", "SESSION_STATUS_READY") + `}`))
 			})
 
-			res, err := tool.patchSession(context.Background(), request(tc.args))
+			res, err := tool.updateSessionSettings(context.Background(), request(tc.args))
 			require.NoError(t, err)
 			require.False(t, res.IsError)
 			require.Equal(t, tc.want, gotBody)
@@ -671,44 +716,61 @@ func TestPatchSessionSettings(t *testing.T) {
 	}
 }
 
-func TestPatchSessionValidation(t *testing.T) {
+func TestUpdateSessionSettingsValidation(t *testing.T) {
 	tool := newTestTool(t, func(http.ResponseWriter, *http.Request) {
 		t.Fatal("API must not be called for invalid input")
 	})
 
 	for name, args := range map[string]map[string]any{
-		"missing session id":       {"ResumeOnTopoff": true},
-		"invalid session id":       {"SessionID": "not-uuid", "ResumeOnTopoff": true},
-		"missing patchable fields": {"SessionID": testSessionID},
-		"both fields":              {"SessionID": testSessionID, "ResumeOnTopoff": true, "Manifest": "tools: []\n"},
-		"name with manifest":       {"SessionID": testSessionID, "Name": "renamed", "Manifest": "tools: []\n"},
-		"keep warm with manifest":  {"SessionID": testSessionID, "KeepWarm": true, "Manifest": "tools: []\n"},
-		"empty manifest string":    {"SessionID": testSessionID, "Manifest": ""},
-		"empty manifest object":    {"SessionID": testSessionID, "Manifest": map[string]any{}},
-		"manifest wrong type":      {"SessionID": testSessionID, "Manifest": 42},
+		"missing session id":      {"ResumeOnTopoff": true},
+		"invalid session id":      {"SessionID": "not-uuid", "ResumeOnTopoff": true},
+		"missing settings fields": {"SessionID": testSessionID},
+		"manifest only":           {"SessionID": testSessionID, "Manifest": "tools: []\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res, err := tool.patchSession(context.Background(), request(args))
+			res, err := tool.updateSessionSettings(context.Background(), request(args))
 			require.NoError(t, err)
 			require.True(t, res.IsError)
 		})
 	}
 }
 
-func TestPatchSessionAPIError(t *testing.T) {
+func TestUpdateSessionManifestValidation(t *testing.T) {
+	tool := newTestTool(t, func(http.ResponseWriter, *http.Request) {
+		t.Fatal("API must not be called for invalid input")
+	})
+
+	for name, args := range map[string]map[string]any{
+		"missing session id":    {"Manifest": "tools: []\n"},
+		"invalid session id":    {"SessionID": "not-uuid", "Manifest": "tools: []\n"},
+		"missing manifest":      {"SessionID": testSessionID},
+		"settings only":         {"SessionID": testSessionID, "ResumeOnTopoff": true},
+		"empty manifest string": {"SessionID": testSessionID, "Manifest": ""},
+		"empty manifest object": {"SessionID": testSessionID, "Manifest": map[string]any{}},
+		"manifest wrong type":   {"SessionID": testSessionID, "Manifest": 42},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := tool.updateSessionManifest(context.Background(), request(args))
+			require.NoError(t, err)
+			require.True(t, res.IsError)
+		})
+	}
+}
+
+func TestUpdateSessionSettingsAPIError(t *testing.T) {
 	tool := newTestTool(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"id":"bad_request","message":"empty patch body"}`))
 	})
 
-	res, err := tool.patchSession(context.Background(), request(map[string]any{
+	res, err := tool.updateSessionSettings(context.Background(), request(map[string]any{
 		"SessionID":      testSessionID,
 		"ResumeOnTopoff": false,
 	}))
 	require.NoError(t, err)
 	require.True(t, res.IsError)
-	require.Contains(t, callText(t, res), "Failed to patch session")
+	require.Contains(t, callText(t, res), "Failed to update session")
 }
 
 // ---- ResolveHITL ----
