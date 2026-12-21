@@ -154,6 +154,13 @@ The public product catalog (Public Preview) lists what DigitalOcean sells and it
   - Get a preview of this month's invoice so far. Limited to 10 requests per hour per account.
   - Arguments: _none_
 
+- **get-invoice**
+  - Get the line items of a specific invoice.
+  - Arguments:
+    - `InvoiceUUID` (string, required): The UUID of the invoice.
+    - `Page` (number, default: 1): Page number.
+    - `PerPage` (number, default: 30): Items per page.
+
 ### SSH Keys
 
 - **key-create**
