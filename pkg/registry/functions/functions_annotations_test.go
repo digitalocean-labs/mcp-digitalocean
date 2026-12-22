@@ -53,7 +53,7 @@ var expectedAnnotations = map[string]struct {
 	// package_tools.go
 	"functions-list-packages":            {true, false, true, false, common.OpRead, common.RiskLow, false, false},
 	"functions-get-package":              {true, false, true, false, common.OpRead, common.RiskLow, false, false},
-	"functions-create-or-update-package": {false, false, true, true, common.OpUpdate, common.RiskLow, false, false},
+	"functions-create-or-update-package": {false, true, true, true, common.OpUpdate, common.RiskLow, false, false},
 	"functions-delete-package":           {false, true, true, false, common.OpDelete, common.RiskHigh, false, false},
 
 	// activation_tools.go

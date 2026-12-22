@@ -762,7 +762,7 @@ func (t *Tool) triggerTools() []server.ServerTool {
 		{
 			Handler: t.updateTrigger,
 			Tool: mcp.NewTool("harness-runtime-update-trigger",
-				common.WithHints(common.HintsToggle.OpenWorld()),
+				common.WithHints(common.HintsToggle.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				triggerOut.Schema(),
 				mcp.WithDescription("Update a trigger's mutable fields. At least one field must be provided. Changes apply to all future automatic firings, including where output is sent (email or Slack). Returns the updated trigger."),

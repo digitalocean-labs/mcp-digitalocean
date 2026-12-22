@@ -170,9 +170,9 @@ func (c *CertificateTool) Tools() []server.ServerTool {
 				certificateOut.Schema(),
 				mcp.WithDescription("Create a new custom certificate. The private key is stored by DigitalOcean and never returned."),
 				mcp.WithString("Name", mcp.Required(), mcp.Description("Name of the certificate")),
-				mcp.WithString("PrivateKey", mcp.Required(), mcp.Description("Private key for the certificate")),
-				mcp.WithString("LeafCertificate", mcp.Required(), mcp.Description("Leaf certificate")),
-				mcp.WithString("CertificateChain", mcp.Required(), mcp.Description("Certificate chain")),
+				mcp.WithString("PrivateKey", mcp.Required(), mcp.Description("PEM-encoded private key for the certificate (write-only, never returned)")),
+				mcp.WithString("LeafCertificate", mcp.Required(), mcp.Description("PEM-encoded leaf certificate")),
+				mcp.WithString("CertificateChain", mcp.Required(), mcp.Description("PEM-encoded certificate chain")),
 			),
 		},
 		{

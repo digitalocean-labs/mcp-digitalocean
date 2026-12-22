@@ -208,7 +208,7 @@ func (r *RegistryTool) Tools() []server.ServerTool {
 				registryOut.Schema(),
 				mcp.WithDescription("Create a new container registry. Registries are billed monthly based on the subscription tier (Starter is free)."),
 				mcp.WithString("Name", mcp.Required(), mcp.Description("Name of the container registry")),
-				mcp.WithString("SubscriptionTierSlug", mcp.Description("Subscription tier slug (e.g., 'starter', 'basic', 'professional')")),
+				mcp.WithString("SubscriptionTierSlug", mcp.Enum("starter", "basic", "professional"), mcp.Description("Subscription tier slug (e.g., 'starter', 'basic', 'professional')")),
 				mcp.WithString("Region", mcp.Description("Region slug for the registry (e.g., 'nyc3', 'sfo3')")),
 			),
 		},

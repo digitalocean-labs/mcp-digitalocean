@@ -481,7 +481,7 @@ func (s *ClusterTool) Tools() []server.ServerTool {
 						},
 					}),
 				),
-				mcp.WithBoolean("disable_ssl", mcp.Description("Disable SSL on source connection (optional)")),
+				mcp.WithBoolean("disable_ssl", mcp.Description("Disable SSL on source connection (optional); credentials and data are then sent unencrypted")),
 				mcp.WithString("ignore_dbs", mcp.Description("Comma-separated list of databases to ignore")),
 			),
 		},
