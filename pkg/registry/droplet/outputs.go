@@ -149,6 +149,11 @@ var (
 	imageSummariesOut = common.NewOutput[[]imageSummary]("images")
 	sizeSummariesOut  = common.NewOutput[[]sizeSummary]("sizes")
 
+	// Per-droplet collection reads: snapshots and backups reuse the image
+	// summary shape.
+	snapshotsOut = common.NewOutput[[]imageSummary]("snapshots")
+	backupsOut   = common.NewOutput[[]imageSummary]("backups")
+
 	actionOut  = common.NewOutput[*godo.Action]("action")
 	actionsOut = common.NewOutput[[]godo.Action]("actions")
 )

@@ -57,6 +57,32 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   **Arguments:**  
   - `ID` (number, required): Droplet ID
 
+- **droplet-neighbors**  
+  List a Droplet's neighbors (droplets on the same physical host).  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID
+
+- **droplet-snapshots**  
+  List snapshots taken of a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-backups**  
+  List backups of a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-actions-list**  
+  List all actions that have been executed on a Droplet. Supports pagination.  
+  **Arguments:**  
+  - `ID` (number, required): Droplet ID  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
 ---
 
 ### Droplet Actions Tools
