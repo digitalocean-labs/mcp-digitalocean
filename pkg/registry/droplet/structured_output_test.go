@@ -263,3 +263,43 @@ func TestStructuredOutputForImageList(t *testing.T) {
 	require.Equal(t, []string{"base"}, envelope.Images[0].Tags)
 	require.Equal(t, "available", envelope.Images[0].Status)
 }
+
+// droplet-list-backup-policies flattens the API's droplet-ID-keyed map into an
+// ordered list of {droplet_id, policy} entries. The server-side schema
+// validation here proves the flattened payload matches the declared schema.
+func TestStructuredOutputForBackupPoliciesList(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDroplets := NewMockDropletsService(ctrl)
+	mockDroplets.EXPECT().
+		ListBackupPolicies(gomock.Any(), gomock.Any()).
+		Return(map[int]*godo.DropletBackupPolicy{
+			456: {DropletID: 456, BackupEnabled: true},
+			123: {DropletID: 123, BackupEnabled: false},
+		}, nil, nil).
+		Times(1)
+
+	tool := setupDropletToolWithMocks(mockDroplets, NewMockDropletActionsService(ctrl))
+	structured, text := callTool(t, tool.Tools(), "droplet-list-backup-policies", map[string]any{})
+
+	var envelope struct {
+		BackupPolicies []struct {
+			DropletID int                       `json:"droplet_id"`
+			Policy    *godo.DropletBackupPolicy `json:"policy"`
+		} `json:"backup_policies"`
+	}
+	require.NoError(t, json.Unmarshal(structured, &envelope))
+	require.Len(t, envelope.BackupPolicies, 2)
+	// Entries are sorted by droplet ID so the payload is stable.
+	require.Equal(t, 123, envelope.BackupPolicies[0].DropletID)
+	require.Equal(t, 456, envelope.BackupPolicies[1].DropletID)
+	require.False(t, envelope.BackupPolicies[0].Policy.BackupEnabled)
+
+	var fromText []struct {
+		DropletID int                       `json:"droplet_id"`
+		Policy    *godo.DropletBackupPolicy `json:"policy"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &fromText))
+	require.Len(t, fromText, 2)
+}
