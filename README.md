@@ -777,6 +777,7 @@ Each service provides a detailed README describing all available tools, resource
 - Get a quickstart guide for a service: `docs-get-quickstart`
 - Find troubleshooting docs for an error: `docs-troubleshoot`
 - Discover pages related to a docs page: `docs-get-related`
+- Check where a product or plan is offered: `docs-region-availability`
 
 ## Contributing
 
