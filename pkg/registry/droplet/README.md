@@ -57,6 +57,48 @@ This directory contains tools for managing DigitalOcean Droplets, Images, and Si
   **Arguments:**  
   - `ID` (number, required): Droplet ID
 
+- **droplet-create-multiple**  
+  Create multiple Droplets with a shared configuration. Exactly one of `ImageID` or `ImageSlug` must be provided.  
+  **Arguments:**  
+  - `Names` (array of strings, required): Names for the droplets  
+  - `Size` (string, required): Slug of the Droplet size (e.g., `s-1vcpu-1gb`)  
+  - `ImageID` (number, optional): Numeric ID of the image to use. Mutually exclusive with `ImageSlug`.  
+  - `ImageSlug` (string, optional): Slug of the image to use. Mutually exclusive with `ImageID`.  
+  - `Region` (string, required): Slug of the region (e.g., `nyc3`)  
+  - `Backup` (boolean, optional, default: false): Enable backups  
+  - `IPv6` (boolean, optional, default: false): Enable IPv6 networking  
+  - `PrivateNetworking` (boolean, optional, default: false): Enable legacy private networking (deprecated; prefer `VPCUUID`)  
+  - `Monitoring` (boolean, optional, default: false): Enable monitoring  
+  - `UserData` (string, optional): Cloud-init user data script or configuration  
+  - `SSHKeys` (array of strings, optional): SSH key IDs or fingerprints to add to the droplets  
+  - `Tags` (array of strings, optional): Tag names to apply to the droplets  
+  - `VPCUUID` (string, optional): UUID of the VPC to create the droplets in
+
+- **droplet-delete-by-tag**  
+  Delete every Droplet matching a tag.  
+  **Arguments:**  
+  - `Tag` (string, required): Tag of the droplets to delete
+
+- **droplet-list-gpus**  
+  List all droplets with GPUs. Supports pagination.  
+  **Arguments:**  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-by-name**  
+  List droplets filtered by exact name. Supports pagination.  
+  **Arguments:**  
+  - `Name` (string, required): Exact name to filter by  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
+- **droplet-list-by-tag**  
+  List droplets filtered by tag. Supports pagination.  
+  **Arguments:**  
+  - `Tag` (string, required): Tag name to filter by  
+  - `Page` (number, default: 1): Page number  
+  - `PerPage` (number, default: 50): Items per page (max 200)
+
 ---
 
 ### Droplet Actions Tools

@@ -201,3 +201,46 @@ func TestParseBackupPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestParseStringArray(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		raw     any
+		want    []string
+		wantErr bool
+	}{
+		{name: "nil", raw: nil, wantErr: true},
+		{name: "valid", raw: []any{"web-1", "web-2"}, want: []string{"web-1", "web-2"}},
+		{name: "empty array", raw: []any{}, wantErr: true},
+		{name: "not an array", raw: "web-1", wantErr: true},
+		{name: "empty string item", raw: []any{"  "}, wantErr: true},
+		{name: "wrong item type", raw: []any{float64(1)}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseStringArray(tc.raw, "Names")
+			require.Equal(t, tc.wantErr, err != nil)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestParseDropletCreateImage(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    map[string]any
+		want    godo.DropletCreateImage
+		wantErr bool
+	}{
+		{name: "neither", args: map[string]any{}, wantErr: true},
+		{name: "both", args: map[string]any{"ImageID": float64(1), "ImageSlug": "ubuntu-22-04-x64"}, wantErr: true},
+		{name: "numeric ID", args: map[string]any{"ImageID": float64(456)}, want: godo.DropletCreateImage{ID: 456}},
+		{name: "slug", args: map[string]any{"ImageSlug": "ubuntu-22-04-x64"}, want: godo.DropletCreateImage{Slug: "ubuntu-22-04-x64"}},
+		{name: "invalid ID", args: map[string]any{"ImageID": float64(0)}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseDropletCreateImage(tc.args)
+			require.Equal(t, tc.wantErr, err != nil)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
