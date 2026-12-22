@@ -408,7 +408,7 @@ func (t *Tool) templateTools() []server.ServerTool {
 		{
 			Handler: t.updateTemplate,
 			Tool: mcp.NewTool("harness-runtime-update-template",
-				common.WithHints(common.HintsToggle.OpenWorld()),
+				common.WithHints(common.HintsToggle.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskMedium),
 				templateCreateOut.Schema(),
 				mcp.WithDescription("Update a custom sandbox template's OCI image ref and/or base template key. Triggers a new build; poll until TEMPLATE_STATUS_READY. Returns the updated template."),

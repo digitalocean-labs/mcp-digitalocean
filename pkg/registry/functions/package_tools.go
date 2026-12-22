@@ -194,7 +194,7 @@ func (t *PackageTool) Tools() []server.ServerTool {
 		{
 			Handler: t.createOrUpdatePackage,
 			Tool: mcp.NewTool("functions-create-or-update-package",
-				common.WithHints(common.HintsToggle.OpenWorld()),
+				common.WithHints(common.HintsToggle.Destructive().OpenWorld()),
 				common.WithRisk(common.RiskLow),
 				packageOut.Schema(),
 				mcp.WithDescription("Create or update a package in a DigitalOcean Functions namespace. Packages are used to group related actions."),

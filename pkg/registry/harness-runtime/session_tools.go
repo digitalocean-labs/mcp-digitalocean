@@ -818,7 +818,7 @@ func (t *Tool) sessionTools() []server.ServerTool {
 				common.WithHints(common.HintsAction),
 				common.WithRisk(common.RiskMedium),
 				sendInputOut.Schema(),
-				mcp.WithDescription("Deliver a user chat message into a session. A PAUSED session is refused; resume it first with harness-runtime-resume-session. READY and DETACHED sessions take the message as-is. If this session is the bound session of a reuse trigger, sending input can interrupt a firing that is waiting for the session to pause. Returns the run_id the input was attributed to."),
+				mcp.WithDescription("Deliver a user chat message into a session. The agent acts on it using the tools and permissions configured for the session. A PAUSED session is refused; resume it first with harness-runtime-resume-session. READY and DETACHED sessions take the message as-is. If this session is the bound session of a reuse trigger, sending input can interrupt a firing that is waiting for the session to pause. Returns the run_id the input was attributed to."),
 				mcp.WithString("SessionID", mcp.Required(), mcp.Description("The session UUID")),
 				mcp.WithString("Text", mcp.Description("The user message to deliver (required if Inputs is not provided)")),
 				mcp.WithObject("Inputs", mcp.Description("Optional structured kickoff inputs for agents whose entry point takes a dict (e.g. CrewAI); flat object of string/number/boolean values")),
