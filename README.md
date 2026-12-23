@@ -260,6 +260,7 @@ Once connected, ask your assistant things like:
 | genai-batchinference   | https://genai-batchinference.mcp.digitalocean.com/mcp   | Create, manage, and monitor batch inference jobs for asynchronous bulk AI processing.                               |
 | signals                | https://signals.mcp.digitalocean.com/mcp                | Investigate Gradient agent and serverless inference sessions, segments, and consent for DigitalOcean Signals.       |
 | harness-runtime        | https://harness-runtime.mcp.digitalocean.com/mcp        | Run AI agents in isolated cloud sandboxes with DigitalOcean Harness Runtime: create, prompt, exec in, checkpoint, fork, pause, resume, and delete agent sessions, and manage agent configs, templates, workspaces, and triggers. See [Harness Runtime Service](pkg/registry/harness-runtime/README.md). |
+| sandbox                | https://sandbox.mcp.digitalocean.com/mcp                | Create, list, pause, resume, snapshot, fork, roll back, and delete DigitalOcean Sandboxes; run commands, read and write files, publish preview URLs, prompt a sandbox's coding agent and answer its approvals, and manage sandbox templates and persistent workspaces. See [Sandbox Service](pkg/registry/sandbox/README.md). |
 | genai-custom-models    | https://genai-custom-models.mcp.digitalocean.com/mcp    | Import, list, update, and delete custom (bring-your-own) models on DigitalOcean's GenAI platform.                   |
 | genai-inferencerouter  | https://genai-inferencerouter.mcp.digitalocean.com/mcp  | Create, list, get, and delete GenAI model routers.                                                                  |
 | dedicated-inference    | https://dedicated-inference.mcp.digitalocean.com/mcp    | Manage Dedicated Inference instances for GPU-accelerated model serving.                                             |
@@ -753,6 +754,7 @@ Each service provides a detailed README describing all available tools, resource
 - [Signals Service](pkg/registry/signals/README.md)
 - [Harness Runtime Service](pkg/registry/harness-runtime/README.md)
 - [MicroVM Service](pkg/registry/microdroplet/README.md)
+- [Sandbox Service](pkg/registry/sandbox/README.md)
 - [GenAI Custom Models Service](pkg/registry/genai-custom-models/README.md)
 - [GenAI Inference Router](pkg/registry/genai-inferencerouter/README.md)
 - [NFS Service](pkg/registry/nfs/README.md)
@@ -767,6 +769,8 @@ Each service provides a detailed README describing all available tools, resource
 - Resize a droplet: `resize-droplet`
 - Run a command in a MicroVM: `microvm-exec`
 - Write a file into a MicroVM: `microvm-file-write`
+- Run a command in a Sandbox: `sandbox-exec-start`
+- Prompt a Sandbox's coding agent: `sandbox-agent-run`
 - Add a new SSH key: `key-create`
 - Create a new domain: `domain-create`
 - Enable backups on a droplet: `enable-backups-droplet`
